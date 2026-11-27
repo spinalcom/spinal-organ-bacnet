@@ -343,7 +343,7 @@ class SpinalNetworkUtilitiesClass {
 		const { typeId } = endpointNode.info.get();
 
 		if (typeId === ObjectTypes.OBJECT_BITSTRING_VALUE && !itsBitStringChild) {
-			await this.updateBitStringEndpointValue(endpointNode, newValue);
+			await this.updateBitStringEndpointValue(endpointNode, newValue, saveTimeSeries);
 		}
 
 		return true;

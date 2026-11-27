@@ -335,7 +335,7 @@ class SpinalNetworkUtilitiesClass {
             }
             const { typeId } = endpointNode.info.get();
             if (typeId === GlobalVariables_1.ObjectTypes.OBJECT_BITSTRING_VALUE && !itsBitStringChild) {
-                yield this.updateBitStringEndpointValue(endpointNode, newValue);
+                yield this.updateBitStringEndpointValue(endpointNode, newValue, saveTimeSeries);
             }
             return true;
         });
