@@ -5,6 +5,8 @@ import { IDevice, IObjectId } from "../Interfaces";
 import { IProfileData } from "../utilities/profileManager";
 import { DeviceCommunicationIndicators } from "../indicators/DeviceCommunicationIndicators";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
+export type TimeSeriesSaveMode = boolean | "onChange";
+export declare function normalizeTimeSeriesSaveMode(value: unknown): TimeSeriesSaveMode;
 export declare class SpinalDevice extends EventEmitter {
     readonly indicators: DeviceCommunicationIndicators;
     private readonly _pingMonitor;
@@ -60,7 +62,8 @@ export declare class SpinalDevice extends EventEmitter {
     private formatAndGroupEndpoints;
     updateEndpoints(interval: number): Promise<boolean>;
     private _readMonitoredValues;
-    shouldSaveTimeSeries(objectId?: IObjectId): boolean;
+    shouldSaveTimeSeries(objectId?: IObjectId): TimeSeriesSaveMode;
+    private _getDeviceTimeSeriesMode;
     private _getChildrenTimeSeries;
     private _getDeviceInfo;
     private _groupAndFormatItems;

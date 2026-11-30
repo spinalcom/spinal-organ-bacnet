@@ -108,13 +108,7 @@ class SpinalNetworkUtilitiesClass {
     }
     updateCommunicationControlEndpoints(deviceNode_1, indicatorContext_1, snapshot_1) {
         return __awaiter(this, arguments, void 0, function* (deviceNode, indicatorContext, snapshot, recordTimeSeries = true, trigger) {
-            var _a;
-            for (const profile of communicationControlEndpoints_1.COMMUNICATION_CONTROL_PROFILES) {
-                if (trigger ? profile.trigger !== trigger : Boolean(profile.trigger))
-                    continue;
-                const flagValue = profile.enabledWhen ? (_a = process.env[profile.enabledWhen]) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase() : undefined;
-                if (profile.enabledWhen && flagValue !== "1" && flagValue !== "true")
-                    continue;
+            for (const profile of (0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)(trigger)) {
                 yield this._updateCommunicationControlProfile(deviceNode, indicatorContext, snapshot, profile, recordTimeSeries);
             }
         });
@@ -319,16 +313,19 @@ class SpinalNetworkUtilitiesClass {
     }
     _updateEndpointNodeValue(endpointNode_1, newValue_1) {
         return __awaiter(this, arguments, void 0, function* (endpointNode, newValue, saveTimeSeries = false, itsBitStringChild = false) {
+            var _a;
             const element = yield endpointNode.getElement(true);
             if (!element) {
                 console.error(`[updateEndpointNodeValue] - Failed to get element for endpoint node: ${endpointNode.getName().get()}`);
                 return false;
             }
+            const previousValue = (_a = element.currentValue) === null || _a === void 0 ? void 0 : _a.get();
+            const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && previousValue != newValue);
             if (element.currentValue)
                 element.currentValue.set(newValue);
             if (endpointNode.info.currentValue)
                 endpointNode.info.currentValue.set(newValue);
-            if (saveTimeSeries && (typeof newValue === "number" || typeof newValue === "boolean" || !isNaN(newValue))) {
+            if (shouldSaveTimeSeries && (typeof newValue === "number" || typeof newValue === "boolean" || !isNaN(newValue))) {
                 spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(endpointNode);
                 const timeSeriesService = this.getTimeSeriesInstance();
                 yield timeSeriesService.pushFromEndpoint(endpointNode.getId().get(), Number(newValue));

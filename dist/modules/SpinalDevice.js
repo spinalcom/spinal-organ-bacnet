@@ -69,6 +69,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SpinalDevice = void 0;
+exports.normalizeTimeSeriesSaveMode = normalizeTimeSeriesSaveMode;
 exports.addToGetAllBacnetValuesQueue = addToGetAllBacnetValuesQueue;
 const lodash = __importStar(require("lodash"));
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
@@ -85,6 +86,15 @@ const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
 const DeviceCommunicationIndicators_1 = require("../indicators/DeviceCommunicationIndicators");
 const indicatorConfiguration_1 = require("../indicators/indicatorConfiguration");
 const DevicePingMonitor_1 = require("../indicators/DevicePingMonitor");
+const communicationControlEndpoints_1 = require("../indicators/communicationControlEndpoints");
+function normalizeTimeSeriesSaveMode(value) {
+    if (typeof value === "boolean")
+        return value;
+    const normalizedValue = String(value).trim().toLowerCase();
+    if (normalizedValue === "onchange")
+        return "onChange";
+    return normalizedValue === "true";
+}
 class SpinalDevice extends events_1.EventEmitter {
     // private client: bacnet;
     constructor(device) {
@@ -189,6 +199,8 @@ class SpinalDevice extends events_1.EventEmitter {
         });
     }
     startDevicePingMonitoring() {
+        if ((0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)("icmpPing").length === 0)
+            return;
         this._startDevicePing();
     }
     startCommunicationMetricsLogging() {
@@ -211,6 +223,10 @@ class SpinalDevice extends events_1.EventEmitter {
     }
     updateCommunicationControlEndpoints() {
         return __awaiter(this, arguments, void 0, function* (recordTimeSeries = true, trigger) {
+            // A disabled profile is deliberately left untouched in the graph. This also
+            // avoids creating the indicators context when no profile is enabled.
+            if ((0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)(trigger).length === 0)
+                return;
             const update = this._communicationControlEndpointSync.then(() => __awaiter(this, void 0, void 0, function* () {
                 if (!this._graph || !this._bmsDevice)
                     throw new Error("BMS device node or graph is not initialized");
@@ -456,26 +472,26 @@ class SpinalDevice extends events_1.EventEmitter {
         });
     }
     shouldSaveTimeSeries(objectId) {
-        var _a, _b, _c, _d;
         if (!objectId || typeof objectId.savetimeseries === "undefined")
-            return ((_b = (_a = this._listenerModel) === null || _a === void 0 ? void 0 : _a.saveTimeSeries) === null || _b === void 0 ? void 0 : _b.get()) || false;
+            return this._getDeviceTimeSeriesMode();
         const itemsMonitored = this.getAllItemsMonitored();
         const found = itemsMonitored.find((el) => el.instance == objectId.instance && el.type == objectId.type);
         if (!found)
-            return ((_d = (_c = this._listenerModel) === null || _c === void 0 ? void 0 : _c.saveTimeSeries) === null || _d === void 0 ? void 0 : _d.get()) || false;
+            return this._getDeviceTimeSeriesMode();
         return this._getChildrenTimeSeries(found);
     }
     //////////////////////////////////////////////////////////////////////////////
     ////                      PRIVATES                                        ////
     //////////////////////////////////////////////////////////////////////////////
-    _getChildrenTimeSeries(objectId) {
+    _getDeviceTimeSeriesMode() {
         var _a, _b;
+        return normalizeTimeSeriesSaveMode((_b = (_a = this._listenerModel) === null || _a === void 0 ? void 0 : _a.saveTimeSeries) === null || _b === void 0 ? void 0 : _b.get());
+    }
+    _getChildrenTimeSeries(objectId) {
         if (!(objectId === null || objectId === void 0 ? void 0 : objectId.savetimeseries))
-            return ((_b = (_a = this._listenerModel) === null || _a === void 0 ? void 0 : _a.saveTimeSeries) === null || _b === void 0 ? void 0 : _b.get()) || false;
+            return this._getDeviceTimeSeriesMode();
         const timeSeries = objectId === null || objectId === void 0 ? void 0 : objectId.savetimeseries.get();
-        if (typeof timeSeries == "boolean")
-            return timeSeries;
-        return timeSeries.toString().toLowerCase() == "true";
+        return normalizeTimeSeriesSaveMode(timeSeries);
     }
     _getDeviceInfo(device) {
         return __awaiter(this, void 0, void 0, function* () {

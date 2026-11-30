@@ -28,6 +28,7 @@ import { SpinalContext, SpinalGraph, SpinalNode, SPINAL_RELATION_PTR_LST_TYPE } 
 import { serviceDocumentation } from "spinal-env-viewer-plugin-documentation-service";
 import { SpinalAttribute } from "spinal-models-documentation";
 import { SpinalDevice } from "../modules/SpinalDevice";
+import type { TimeSeriesSaveMode } from "../modules/SpinalDevice";
 import { IDataDiscover } from "../Interfaces/IDataDiscover";
 import { IDataBacnetValue } from "../Interfaces/IDataBacnetValue";
 import { ObjectTypes } from "./GlobalVariables";
@@ -35,7 +36,7 @@ import { SpinalGraphService } from "spinal-env-viewer-graph-service";
 import { decodeBitStringValue } from "./Functions";
 import { Model } from "spinal-core-connectorjs";
 import { debugLog } from "./debugLog";
-import { COMMUNICATION_CONTROL_PROFILES, CommunicationControlProfileConfig, getCommunicationControlEndpoints, getCommunicationControlEndpointTimeSeriesValue } from "../indicators/communicationControlEndpoints";
+import { CommunicationControlProfileConfig, getCommunicationControlEndpoints, getCommunicationControlEndpointTimeSeriesValue, getEnabledCommunicationControlProfiles } from "../indicators/communicationControlEndpoints";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 
 const bmsTypeNames = [SpinalBmsNetwork.nodeTypeName, SpinalBmsDevice.nodeTypeName, SpinalBmsEndpointGroup.nodeTypeName, SpinalBmsEndpoint.nodeTypeName] as const;
@@ -108,13 +109,7 @@ class SpinalNetworkUtilitiesClass {
 	}
 
 	public async updateCommunicationControlEndpoints(deviceNode: SpinalNode, indicatorContext: SpinalContext, snapshot: DeviceCommunicationIndicatorsSnapshot, recordTimeSeries = true, trigger?: string): Promise<void> {
-		for (const profile of COMMUNICATION_CONTROL_PROFILES) {
-			if (trigger ? profile.trigger !== trigger : Boolean(profile.trigger)) continue;
-
-			const flagValue = profile.enabledWhen ? process.env[profile.enabledWhen]?.trim().toLowerCase() : undefined;
-
-			if (profile.enabledWhen && flagValue !== "1" && flagValue !== "true") continue;
-
+		for (const profile of getEnabledCommunicationControlProfiles(trigger)) {
 			await this._updateCommunicationControlProfile(deviceNode, indicatorContext, snapshot, profile, recordTimeSeries);
 		}
 	}
@@ -324,17 +319,20 @@ class SpinalNetworkUtilitiesClass {
 		});
 	}
 
-	private async _updateEndpointNodeValue(endpointNode: SpinalNode, newValue: any, saveTimeSeries = false, itsBitStringChild = false): Promise<boolean> {
+	private async _updateEndpointNodeValue(endpointNode: SpinalNode, newValue: any, saveTimeSeries: TimeSeriesSaveMode = false, itsBitStringChild = false): Promise<boolean> {
 		const element = await endpointNode.getElement(true);
 		if (!element) {
 			console.error(`[updateEndpointNodeValue] - Failed to get element for endpoint node: ${endpointNode.getName().get()}`);
 			return false;
 		}
 
+		const previousValue = element.currentValue?.get();
+		const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && previousValue != newValue);
+
 		if (element.currentValue) element.currentValue.set(newValue);
 		if (endpointNode.info.currentValue) endpointNode.info.currentValue.set(newValue);
 
-		if (saveTimeSeries && (typeof newValue === "number" || typeof newValue === "boolean" || !isNaN(newValue))) {
+		if (shouldSaveTimeSeries && (typeof newValue === "number" || typeof newValue === "boolean" || !isNaN(newValue))) {
 			SpinalGraphService._addNode(endpointNode);
 			const timeSeriesService = this.getTimeSeriesInstance();
 			await timeSeriesService.pushFromEndpoint(endpointNode.getId().get(), Number(newValue));
@@ -427,7 +425,7 @@ class SpinalNetworkUtilitiesClass {
 		return this._createEndpointByArray(context, endpointNode, convertedValueToEndpointInfo, deviceName).then(() => endpointNode);
 	}
 
-	public async updateBitStringEndpointValue(endpointNode: SpinalNode, newValue: { value: number[]; bitsUsed: number }, saveTimeSeries: boolean = false): Promise<SpinalNode> {
+	public async updateBitStringEndpointValue(endpointNode: SpinalNode, newValue: { value: number[]; bitsUsed: number }, saveTimeSeries: TimeSeriesSaveMode = false): Promise<SpinalNode> {
 		const children = await endpointNode.getChildren([SpinalBmsEndpoint.relationName]);
 		const childrenObj: { [key: string]: SpinalNode } = children.reduce((acc: {}, child) => {
 			const idNetwork = child.info?.idNetwork?.get();

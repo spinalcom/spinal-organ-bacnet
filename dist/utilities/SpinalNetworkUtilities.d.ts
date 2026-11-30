@@ -2,6 +2,7 @@ import { InputDataDevice, InputDataEndpoint, InputDataEndpointGroup, SpinalServi
 import { SpinalBacnetValueModel, SpinalDiscoverModel, SpinalListenerModel } from "spinal-model-bacnet";
 import { SpinalContext, SpinalGraph, SpinalNode } from "spinal-model-graph";
 import { SpinalDevice } from "../modules/SpinalDevice";
+import type { TimeSeriesSaveMode } from "../modules/SpinalDevice";
 import { IDataDiscover } from "../Interfaces/IDataDiscover";
 import { IDataBacnetValue } from "../Interfaces/IDataBacnetValue";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
@@ -54,7 +55,7 @@ declare class SpinalNetworkUtilitiesClass {
     updateBitStringEndpointValue(endpointNode: SpinalNode, newValue: {
         value: number[];
         bitsUsed: number;
-    }, saveTimeSeries?: boolean): Promise<SpinalNode>;
+    }, saveTimeSeries?: TimeSeriesSaveMode): Promise<SpinalNode>;
     private _convertBitStringValueToEndpointInfo;
     _createEndpointByArray(context: SpinalContext, groupNode: SpinalNode, endpointArray: InputDataEndpoint[], deviceName: string): Promise<SpinalNode[]>;
     private _formatEndpointCreationInfo;

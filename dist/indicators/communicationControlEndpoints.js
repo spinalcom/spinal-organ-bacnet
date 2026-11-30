@@ -1,13 +1,22 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.COMMUNICATION_CONTROL_ENDPOINT_PROFILE = exports.COMMUNICATION_CONTROL_ENDPOINT_GROUP_RELATION = exports.COMMUNICATION_CONTROL_ENDPOINT_GROUP_NAME = exports.COMMUNICATION_CONTROL_ENDPOINT_GROUP_ID = exports.COMMUNICATION_CONTROL_PROFILES = void 0;
+exports.getEnabledCommunicationControlProfiles = getEnabledCommunicationControlProfiles;
 exports.getCommunicationControlEndpoints = getCommunicationControlEndpoints;
 exports.getCommunicationControlEndpointTimeSeriesValue = getCommunicationControlEndpointTimeSeriesValue;
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
 const ControlPointProfiles_1 = require("./ControlPointProfiles");
+const indicatorConfiguration_1 = require("./indicatorConfiguration");
 const ENDPOINT_TYPE_ID = "BACnetCommunicationIndicator";
 const ENDPOINT_NODE_TYPE = spinal_model_bmsnetwork_1.SpinalBmsEndpoint.nodeTypeName;
 exports.COMMUNICATION_CONTROL_PROFILES = Object.values(ControlPointProfiles_1.Profiles);
+function getEnabledCommunicationControlProfiles(trigger) {
+    return exports.COMMUNICATION_CONTROL_PROFILES.filter((profile) => {
+        if (trigger ? profile.trigger !== trigger : Boolean(profile.trigger))
+            return false;
+        return !profile.enabledWhen || (0, indicatorConfiguration_1.isIndicatorEnabled)(profile.enabledWhen);
+    });
+}
 const defaultProfile = ControlPointProfiles_1.Profiles.bacnet;
 exports.COMMUNICATION_CONTROL_ENDPOINT_GROUP_ID = defaultProfile.id;
 exports.COMMUNICATION_CONTROL_ENDPOINT_GROUP_NAME = defaultProfile.name;

@@ -42,6 +42,18 @@ import { DeviceCommunicationIndicators } from "../indicators/DeviceCommunication
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 import { areIndicatorsEnabled } from "../indicators/indicatorConfiguration";
 import { DevicePingMonitor } from "../indicators/DevicePingMonitor";
+import { getEnabledCommunicationControlProfiles } from "../indicators/communicationControlEndpoints";
+
+export type TimeSeriesSaveMode = boolean | "onChange";
+
+export function normalizeTimeSeriesSaveMode(value: unknown): TimeSeriesSaveMode {
+	if (typeof value === "boolean") return value;
+
+	const normalizedValue = String(value).trim().toLowerCase();
+	if (normalizedValue === "onchange") return "onChange";
+
+	return normalizedValue === "true";
+}
 
 export class SpinalDevice extends EventEmitter {
 	public readonly indicators = new DeviceCommunicationIndicators();
@@ -168,6 +180,7 @@ export class SpinalDevice extends EventEmitter {
 	}
 
 	public startDevicePingMonitoring(): void {
+		if (getEnabledCommunicationControlProfiles("icmpPing").length === 0) return;
 		this._startDevicePing();
 	}
 
@@ -191,6 +204,10 @@ export class SpinalDevice extends EventEmitter {
 	}
 
 	public async updateCommunicationControlEndpoints(recordTimeSeries = true, trigger?: string): Promise<void> {
+		// A disabled profile is deliberately left untouched in the graph. This also
+		// avoids creating the indicators context when no profile is enabled.
+		if (getEnabledCommunicationControlProfiles(trigger).length === 0) return;
+
 		const update = this._communicationControlEndpointSync.then(async () => {
 			if (!this._graph || !this._bmsDevice) throw new Error("BMS device node or graph is not initialized");
 			const indicatorContext = await SpinalNetworkUtilities.getOrCreateIndicatorsContext(this._graph);
@@ -455,12 +472,12 @@ export class SpinalDevice extends EventEmitter {
 		return values;
 	}
 
-	public shouldSaveTimeSeries(objectId?: IObjectId): boolean {
-		if (!objectId || typeof objectId.savetimeseries === "undefined") return this._listenerModel?.saveTimeSeries?.get() || false;
+	public shouldSaveTimeSeries(objectId?: IObjectId): TimeSeriesSaveMode {
+		if (!objectId || typeof objectId.savetimeseries === "undefined") return this._getDeviceTimeSeriesMode();
 
 		const itemsMonitored = this.getAllItemsMonitored();
 		const found = itemsMonitored.find((el) => el.instance == objectId.instance && el.type == objectId.type);
-		if (!found) return this._listenerModel?.saveTimeSeries?.get() || false;
+		if (!found) return this._getDeviceTimeSeriesMode();
 
 		return this._getChildrenTimeSeries(found);
 	}
@@ -469,14 +486,15 @@ export class SpinalDevice extends EventEmitter {
 	////                      PRIVATES                                        ////
 	//////////////////////////////////////////////////////////////////////////////
 
-	private _getChildrenTimeSeries(objectId: IObjectId): boolean {
-		if (!objectId?.savetimeseries) return this._listenerModel?.saveTimeSeries?.get() || false;
+	private _getDeviceTimeSeriesMode(): TimeSeriesSaveMode {
+		return normalizeTimeSeriesSaveMode(this._listenerModel?.saveTimeSeries?.get());
+	}
+
+	private _getChildrenTimeSeries(objectId: IObjectId): TimeSeriesSaveMode {
+		if (!objectId?.savetimeseries) return this._getDeviceTimeSeriesMode();
 
 		const timeSeries = objectId?.savetimeseries.get();
-
-		if (typeof timeSeries == "boolean") return timeSeries;
-
-		return timeSeries.toString().toLowerCase() == "true";
+		return normalizeTimeSeriesSaveMode(timeSeries);
 	}
 
 	private async _getDeviceInfo(device: IDevice): Promise<IDevice> {

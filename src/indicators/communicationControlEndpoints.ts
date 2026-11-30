@@ -1,6 +1,7 @@
 import { InputDataEndpoint, SpinalBmsEndpoint } from "spinal-model-bmsnetwork";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 import { Profiles } from "./ControlPointProfiles";
+import { isIndicatorEnabled } from "./indicatorConfiguration";
 import type { CommunicationControlProfileConfig, ControlPointEndpointConfig } from "../Interfaces/IControlPointProfile";
 
 const ENDPOINT_TYPE_ID = "BACnetCommunicationIndicator";
@@ -9,6 +10,13 @@ const ENDPOINT_NODE_TYPE = SpinalBmsEndpoint.nodeTypeName;
 export type { CommunicationControlProfileConfig, ControlPointEndpointConfig, SnapshotProperty, TimeSeriesFormat } from "../Interfaces/IControlPointProfile";
 
 export const COMMUNICATION_CONTROL_PROFILES = Object.values(Profiles);
+
+export function getEnabledCommunicationControlProfiles(trigger?: string): CommunicationControlProfileConfig[] {
+	return COMMUNICATION_CONTROL_PROFILES.filter((profile) => {
+		if (trigger ? profile.trigger !== trigger : Boolean(profile.trigger)) return false;
+		return !profile.enabledWhen || isIndicatorEnabled(profile.enabledWhen);
+	});
+}
 
 const defaultProfile = Profiles.bacnet;
 export const COMMUNICATION_CONTROL_ENDPOINT_GROUP_ID = defaultProfile.id;

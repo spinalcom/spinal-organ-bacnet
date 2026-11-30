@@ -42,6 +42,7 @@ Optional variables:
 -   `BACNET_SERVICE_PORT`: BACnet service port (default: `47810`)
 -   `CLEAR_ORGAN_IF_NOT_COMPATIBLE`: `1`/`true` to reset the organ when data is incompatible
 -   `ADD_INDICATORS`: `1`/`true` to enable communication indicator controlpoints and history (disabled by default)
+-   `ADD_PING_INDICATORS`: `1`/`true` to enable ICMP ping, its controlpoints, and history (disabled by default)
 -   `INDICATORS_CONTEXT_NAME`: graph context name used for communication indicator and ping controlpoints (required to initialize controlpoints)
 -   `DEVICE_PING_INTERVAL_SECONDS`: interval between ICMP pings for each discovered device in seconds (default: `60`)
 -   `DEBUG_LOGS`: `1`/`true` to enable informational and debug logs from the organ (disabled by default; errors remain visible)
@@ -59,6 +60,8 @@ export ORGAN_FOLDER_PATH="/organs"
 
 export LAUNCH_OWN_BACNET_SERVICE="true"
 export BACNET_SERVICE_PORT="47810"
+export ADD_INDICATORS="true"
+export ADD_PING_INDICATORS="true"
 export DEVICE_PING_INTERVAL_SECONDS="60"
 ```
 
@@ -127,7 +130,9 @@ refresh the current values without adding duplicate time-series samples.
 
 The controlpoint groups, profile metadata, endpoint definitions, and history conversions are configured in [ControlPointProfiles.ts](src/indicators/ControlPointProfiles.ts). Each endpoint selects a property from the communication indicator snapshot and a `timeSeriesFormat` (`status`, `date`, `number`, or `none`).
 
-Every discovered device is ICMP-pinged immediately and then at the interval configured by `DEVICE_PING_INTERVAL_SECONDS`, independently of BACnet supervision and `ADD_INDICATORS`. The organ sends each ping request to the BACnet service over IPC, and the service returns reachability and response time to the organ. The "BACnet device ping" controlpoint profile shows the ping status, last check time, and response time.
+When `ADD_PING_INDICATORS` is enabled, every discovered device is ICMP-pinged immediately and then at the interval configured by `DEVICE_PING_INTERVAL_SECONDS`, independently of BACnet supervision and `ADD_INDICATORS`. The organ sends each ping request to the BACnet service over IPC, and the service returns reachability and response time to the organ. The "BACnet device ping" controlpoint profile shows the ping status, last check time, and response time.
+
+The communication and ping profiles are enabled independently. When either option is disabled, its existing group, endpoints, current values, and histories are left untouched: the organ neither updates nor removes them. A disabled ping profile also prevents ICMP requests from being started.
 
 While indicators are enabled, the organ logs a metrics snapshot immediately
 and then every 60 seconds; it logs one final snapshot when monitoring stops.

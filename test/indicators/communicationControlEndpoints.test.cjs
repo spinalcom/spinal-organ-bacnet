@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { DeviceCommunicationIndicators } = require("../../dist/indicators/DeviceCommunicationIndicators");
-const { COMMUNICATION_CONTROL_PROFILES } = require("../../dist/indicators/communicationControlEndpoints");
+const { COMMUNICATION_CONTROL_PROFILES, getEnabledCommunicationControlProfiles } = require("../../dist/indicators/communicationControlEndpoints");
 const {
 	COMMUNICATION_CONTROL_ENDPOINT_GROUP_ID,
 	COMMUNICATION_CONTROL_ENDPOINT_GROUP_RELATION,
@@ -97,4 +97,25 @@ test("builds the configured ping controlpoints and time-series values", () => {
 	assert.equal(getCommunicationControlEndpointTimeSeriesValue("bacnet_ping_status", 1, profile), statusMap.online);
 	assert.equal(getCommunicationControlEndpointTimeSeriesValue("bacnet_ping_status", 0, profile), statusMap.offline);
 	assert.equal(getCommunicationControlEndpointTimeSeriesValue("bacnet_ping_response_time", 8.5, profile), 8.5);
+});
+
+test("selects communication and ping profiles independently", () => {
+	const originalIndicators = process.env.ADD_INDICATORS;
+	const originalPingIndicators = process.env.ADD_PING_INDICATORS;
+	try {
+		process.env.ADD_INDICATORS = "true";
+		process.env.ADD_PING_INDICATORS = "false";
+		assert.equal(getEnabledCommunicationControlProfiles().length, 1);
+		assert.equal(getEnabledCommunicationControlProfiles("icmpPing").length, 0);
+
+		process.env.ADD_INDICATORS = "false";
+		process.env.ADD_PING_INDICATORS = "true";
+		assert.equal(getEnabledCommunicationControlProfiles().length, 0);
+		assert.equal(getEnabledCommunicationControlProfiles("icmpPing").length, 1);
+	} finally {
+		if (typeof originalIndicators === "undefined") delete process.env.ADD_INDICATORS;
+		else process.env.ADD_INDICATORS = originalIndicators;
+		if (typeof originalPingIndicators === "undefined") delete process.env.ADD_PING_INDICATORS;
+		else process.env.ADD_PING_INDICATORS = originalPingIndicators;
+	}
 });

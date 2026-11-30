@@ -3,6 +3,7 @@ import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDevic
 import type { CommunicationControlProfileConfig } from "../Interfaces/IControlPointProfile";
 export type { CommunicationControlProfileConfig, ControlPointEndpointConfig, SnapshotProperty, TimeSeriesFormat } from "../Interfaces/IControlPointProfile";
 export declare const COMMUNICATION_CONTROL_PROFILES: CommunicationControlProfileConfig[];
+export declare function getEnabledCommunicationControlProfiles(trigger?: string): CommunicationControlProfileConfig[];
 export declare const COMMUNICATION_CONTROL_ENDPOINT_GROUP_ID: string;
 export declare const COMMUNICATION_CONTROL_ENDPOINT_GROUP_NAME: string;
 export declare const COMMUNICATION_CONTROL_ENDPOINT_GROUP_RELATION: string;
