@@ -55,19 +55,9 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
-var _a;
 Object.defineProperty(exports, "__esModule", { value: true });
 require("json5/lib/register");
 const debugLog_1 = require("./utilities/debugLog");
@@ -84,7 +74,7 @@ const config_1 = require("./config");
 (0, debugLog_1.configureLogging)();
 // const { protocol, host, port, userId, password, path, name } = config.spinalConnector;
 //// Load environment variables for the organ configuration
-const { protocol, host, port, userId, password, path, name } = (_a = (0, config_1.getConfig)()) === null || _a === void 0 ? void 0 : _a.spinalConnector;
+const { protocol, host, port, userId, password, path, name } = (0, config_1.getConfig)()?.spinalConnector;
 const url = `${protocol}://${userId}:${password}@${host}:${port}/`;
 const connect = spinal_core_connectorjs_type_1.spinalCore.connect(url);
 const organInfo = {
@@ -96,46 +86,44 @@ const organInfo = {
 const spinalConnectorService = spinal_connector_service_1.SpinalConnectorService.getInstance();
 spinalConnectorService
     .initialize(connect, organInfo)
-    .then((_a) => __awaiter(void 0, [_a], void 0, function* ({ alreadyExists, node: organModel }) {
-    var _b, _c, _d, _e;
-    yield organModel.initializeModelsList(); // initialize the list of models in the organ
+    .then(async ({ alreadyExists, node: organModel }) => {
+    await organModel.initializeModelsList(); // initialize the list of models in the organ
     const message = alreadyExists ? "organ found !" : "organ not found, creating new organ !";
     console.log("[thenCallback] ", message);
     if (alreadyExists) {
-        const { valid, message } = yield organModel.checkOrganDataValidity();
+        const { valid, message } = await organModel.checkOrganDataValidity();
         if (!valid) {
             const clear = process.env.CLEAR_ORGAN_IF_NOT_COMPATIBLE == "1" || process.env.CLEAR_ORGAN_IF_NOT_COMPATIBLE == "true";
             // if the organ is not compatible and the clear flag is not set, throw an error
             if (!clear)
                 throw new Error(message);
-            yield (0, clearOrgan_1.clearOrgan)(organModel);
+            await (0, clearOrgan_1.clearOrgan)(organModel);
         }
     }
-    const bacnetServicePort = ((_b = process.env.BACNET_SERVICE_PORT) === null || _b === void 0 ? void 0 : _b.trim()) || "47810";
-    const launchItOwnService = ((_c = process.env.LAUNCH_OWN_BACNET_SERVICE) === null || _c === void 0 ? void 0 : _c.trim()) == "1" || ((_d = process.env.LAUNCH_OWN_BACNET_SERVICE) === null || _d === void 0 ? void 0 : _d.trim()) == "true";
+    const bacnetServicePort = process.env.BACNET_SERVICE_PORT?.trim() || "47810";
+    const launchItOwnService = process.env.LAUNCH_OWN_BACNET_SERVICE?.trim() == "1" || process.env.LAUNCH_OWN_BACNET_SERVICE?.trim() == "true";
     let serverServiceName = spinal_bacnet_service_1.SERVICE_NAME;
     if (launchItOwnService) {
         serverServiceName = `spinal-bacnet-service_${Date.now()}`;
-        yield (0, spinal_bacnet_service_1.launchBacnetService)(Number(bacnetServicePort), serverServiceName);
+        await (0, spinal_bacnet_service_1.launchBacnetService)(Number(bacnetServicePort), serverServiceName);
         console.log(`[thenCallback] Own BACnet service launched with name ${serverServiceName}`);
     } // launch the bacnet servicee
     const clientServiceName = process.env.ORGAN_NAME || `spinal-organ-bacnet_${Date.now()}`;
-    yield BacnetUtilities_1.default.initAndConnect(clientServiceName, serverServiceName, Number(bacnetServicePort)); // initialize and connect to the bacnet server
-    yield spinal_lib_organ_monitoring_1.default.init(connect, name, host, protocol, Number(port)); // API health
-    const pm2_instance = yield (0, Functions_1.GetPm2Instance)(name);
+    await BacnetUtilities_1.default.initAndConnect(clientServiceName, serverServiceName, Number(bacnetServicePort)); // initialize and connect to the bacnet server
+    await spinal_lib_organ_monitoring_1.default.init(connect, name, host, protocol, Number(port)); // API health
+    const pm2_instance = await (0, Functions_1.GetPm2Instance)(name);
     const pm2_id = pm2_instance ? pm2_instance.pm_id : null;
     // if it is running by pm2, bind the restart function to restart the process
     if (pm2_id) {
-        (_e = organModel.restart) === null || _e === void 0 ? void 0 : _e.set(false);
+        organModel.restart?.set(false);
         organModel.restart.bind(() => {
-            var _a;
-            if (!((_a = organModel.restart) === null || _a === void 0 ? void 0 : _a.get()))
+            if (!organModel.restart?.get())
                 return;
             (0, Functions_1.restartProcessById)(pm2_id);
         });
     }
     (0, Functions_1.bindAllModels)(organModel);
-}))
+})
     .catch((err) => {
     console.error("[catchCallback] Error", err);
 });

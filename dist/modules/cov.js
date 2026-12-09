@@ -1,3 +1,4 @@
+"use strict";
 // import * as bacnet from "bacstack";
 // import BacnetUtilities from "../utilities/BacnetUtilities";
 // import { ICovData, ICovSubscribeReq, IObjectId } from "../Interfaces";
@@ -5,6 +6,7 @@
 // import { EventEmitter } from "stream";
 // import { SpinalCov } from "./SpinalCov";
 // // import { SpinalCov } from "./SpinalCov";
+Object.defineProperty(exports, "__esModule", { value: true });
 // const eventEmitter = new EventEmitter();
 // // const eventEmitter = process
 // export type EventPayload = {

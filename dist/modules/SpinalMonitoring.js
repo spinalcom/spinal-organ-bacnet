@@ -22,15 +22,6 @@
  * with this file. If not, see
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.spinalMonitoring = void 0;
 const priority_queue_1 = require("@datastructures-js/priority-queue");
@@ -40,18 +31,18 @@ const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
 const BacnetUtilities_1 = require("../utilities/BacnetUtilities");
 const DEVICE_UPDATE_CONCURRENCY = 4;
 class SpinalMonitoring {
-    constructor() {
-        this.queue = new spinal_connector_service_1.SpinalQueue();
-        this.priorityQueue = new priority_queue_1.MinPriorityQueue();
-        this.initIsProcessing = false;
-        this._controlPointsInitialized = false;
-        this.intervalTimesMap = new Map();
-        this.binded = new Map();
-        this.devices = {};
-        this._itemToAddToMap = new spinal_connector_service_1.SpinalQueue();
-        this._endpointsCreationQueue = new spinal_connector_service_1.SpinalQueue();
-        this._isProcessingEndpointCreation = false;
-    }
+    queue = new spinal_connector_service_1.SpinalQueue();
+    priorityQueue = new priority_queue_1.MinPriorityQueue();
+    initIsProcessing = false;
+    _controlPointsInitialized = false;
+    intervalTimesMap = new Map();
+    binded = new Map();
+    devices = {};
+    _itemToAddToMap = new spinal_connector_service_1.SpinalQueue();
+    _endpointsCreationQueue = new spinal_connector_service_1.SpinalQueue();
+    _isProcessingEndpointCreation = false;
+    static instance;
+    constructor() { }
     static getInstance() {
         if (!this.instance) {
             this.instance = new SpinalMonitoring();
@@ -60,43 +51,39 @@ class SpinalMonitoring {
         return this.instance;
     }
     // this function is used to add a spinal listener model to the monitoring Queue
-    addToMonitoringList(spinalListenerModel) {
-        return __awaiter(this, void 0, void 0, function* () {
-            this.queue.addToQueue(spinalListenerModel);
-        });
+    async addToMonitoringList(spinalListenerModel) {
+        this.queue.addToQueue(spinalListenerModel);
     }
     // initialize the monitoring system
     init() {
         // process the monitoring queue
         this.queue.on("start", () => this.startDeviceInitialisation());
         // process the item to add to map queue
-        this._itemToAddToMap.on("start", () => __awaiter(this, void 0, void 0, function* () { return this._processToAddItemToMap(); }));
+        this._itemToAddToMap.on("start", async () => this._processToAddItemToMap());
         // process the endpoints creation queue
-        this._endpointsCreationQueue.on("start", () => __awaiter(this, void 0, void 0, function* () { return this.processToEndpointsCreation(); }));
+        this._endpointsCreationQueue.on("start", async () => this.processToEndpointsCreation());
     }
-    processToEndpointsCreation() {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (this._isProcessingEndpointCreation)
-                return;
-            this._isProcessingEndpointCreation = true;
-            try {
-                while (!this._endpointsCreationQueue.isEmpty()) {
-                    try {
-                        const item = this._endpointsCreationQueue.dequeue();
-                        if (!item)
-                            continue;
-                        const { spinalDevice, children } = item;
-                        yield spinalDevice.checkAndCreateEndpointsIfNotExist(children);
-                    }
-                    catch (error) {
-                        console.error("[processToEndpointsCreation] ", error);
-                    }
+    async processToEndpointsCreation() {
+        if (this._isProcessingEndpointCreation)
+            return;
+        this._isProcessingEndpointCreation = true;
+        try {
+            while (!this._endpointsCreationQueue.isEmpty()) {
+                try {
+                    const item = this._endpointsCreationQueue.dequeue();
+                    if (!item)
+                        continue;
+                    const { spinalDevice, children } = item;
+                    await spinalDevice.checkAndCreateEndpointsIfNotExist(children);
+                }
+                catch (error) {
+                    console.error("[processToEndpointsCreation] ", error);
                 }
             }
-            finally {
-                this._isProcessingEndpointCreation = false;
-            }
-        });
+        }
+        finally {
+            this._isProcessingEndpointCreation = false;
+        }
     }
     _processToAddItemToMap() {
         while (!this._itemToAddToMap.isEmpty()) {
@@ -108,80 +95,70 @@ class SpinalMonitoring {
             }
         }
     }
-    startDeviceInitialisation() {
-        return __awaiter(this, void 0, void 0, function* () {
-            console.log("[startDeviceInitialisation] start device(s) initialization...");
-            const devices = yield this._initListenerModels();
-            console.log(`[startDeviceInitialisation] ${devices.length} devices found`);
-            const devicesInitialized = yield this._initAllDevices(devices);
-            if (this.initIsProcessing)
-                return;
-            // if monitoring is not already initialized
-            this.initIsProcessing = true;
-            for (const device of devicesInitialized) {
-                this._addDeviceIntervalsToMonitoringMap(device); // add to monitoring map
-            }
-            yield this._waitEndpointCreation();
-            console.log(`[startDeviceInitialisation] All devices initialized`);
-            this._controlPointsInitialized = true;
-            this.startMonitoring();
-            for (const device of devicesInitialized)
-                device.startDevicePingMonitoring();
-            SpinalCov_1.SpinalCov.getInstance().startCovProcessing(); // start cov processing
-        });
+    async startDeviceInitialisation() {
+        console.log("[startDeviceInitialisation] start device(s) initialization...");
+        const devices = await this._initListenerModels();
+        console.log(`[startDeviceInitialisation] ${devices.length} devices found`);
+        const devicesInitialized = await this._initAllDevices(devices);
+        if (this.initIsProcessing)
+            return;
+        // if monitoring is not already initialized
+        this.initIsProcessing = true;
+        for (const device of devicesInitialized) {
+            this._addDeviceIntervalsToMonitoringMap(device); // add to monitoring map
+        }
+        await this._waitEndpointCreation();
+        console.log(`[startDeviceInitialisation] All devices initialized`);
+        this._controlPointsInitialized = true;
+        this.startMonitoring();
+        for (const device of devicesInitialized)
+            device.startDevicePingMonitoring();
+        SpinalCov_1.SpinalCov.getInstance().startCovProcessing(); // start cov processing
     }
-    startMonitoring() {
-        return __awaiter(this, void 0, void 0, function* () {
-            console.log("[startMonitoring] start monitoring...");
-            let p = true;
-            while (p) {
-                // if the priority queue is empty, wait for 500ms, it prevents the loop from being too CPU intensive
-                if (this.priorityQueue.isEmpty()) {
-                    yield this.waitFct(500);
-                    continue;
-                }
-                //@ts-ignore
-                const { priority, element } = this.priorityQueue.dequeue();
-                const itsTimeToExecute = priority && priority <= Date.now();
-                if (itsTimeToExecute) {
-                    yield this.triggerIntervalUpdate(element);
-                }
-                else
-                    yield this.requeueIfNotReady(element, priority);
+    async startMonitoring() {
+        console.log("[startMonitoring] start monitoring...");
+        let p = true;
+        while (p) {
+            // if the priority queue is empty, wait for 500ms, it prevents the loop from being too CPU intensive
+            if (this.priorityQueue.isEmpty()) {
+                await this.waitFct(500);
+                continue;
             }
-        });
-    }
-    requeueIfNotReady(element, priority) {
-        return __awaiter(this, void 0, void 0, function* () {
-            // const spinalDevice = this.devices[element.id];
-            // const spinalModel = spinalDevice?.getListenerModel();
-            // const deviceIsAlreadyMonitored = spinalModel?.monitored?.get();
-            // if (deviceIsAlreadyMonitored) {
-            this._addToPriorityQueue(element.interval, priority);
-            yield this.waitFct(500);
-            // }
-        });
-    }
-    triggerIntervalUpdate(element) {
-        return __awaiter(this, void 0, void 0, function* () {
-            let ids = this.intervalTimesMap.get(element.interval);
-            if (ids) {
-                ids = !Array.isArray(ids) ? [ids] : ids;
-                yield this.launchUpdating(ids, element.interval);
+            //@ts-ignore
+            const { priority, element } = this.priorityQueue.dequeue();
+            const itsTimeToExecute = priority && priority <= Date.now();
+            if (itsTimeToExecute) {
+                await this.triggerIntervalUpdate(element);
             }
-            // this.intervalTimesMap.delete(element.interval);
-        });
+            else
+                await this.requeueIfNotReady(element, priority);
+        }
     }
-    _initListenerModels() {
-        return __awaiter(this, void 0, void 0, function* () {
-            const queueList = this.queue.toArray();
-            this.queue.clear();
-            const promises = [];
-            for (const listenerModel of queueList) {
-                promises.push(SpinalNetworkUtilities_1.SpinalNetworkUtilities.initSpinalListenerModel(listenerModel));
-            }
-            return Promise.all(promises);
-        });
+    async requeueIfNotReady(element, priority) {
+        // const spinalDevice = this.devices[element.id];
+        // const spinalModel = spinalDevice?.getListenerModel();
+        // const deviceIsAlreadyMonitored = spinalModel?.monitored?.get();
+        // if (deviceIsAlreadyMonitored) {
+        this._addToPriorityQueue(element.interval, priority);
+        await this.waitFct(500);
+        // }
+    }
+    async triggerIntervalUpdate(element) {
+        let ids = this.intervalTimesMap.get(element.interval);
+        if (ids) {
+            ids = !Array.isArray(ids) ? [ids] : ids;
+            await this.launchUpdating(ids, element.interval);
+        }
+        // this.intervalTimesMap.delete(element.interval);
+    }
+    async _initListenerModels() {
+        const queueList = this.queue.toArray();
+        this.queue.clear();
+        const promises = [];
+        for (const listenerModel of queueList) {
+            promises.push(SpinalNetworkUtilities_1.SpinalNetworkUtilities.initSpinalListenerModel(listenerModel));
+        }
+        return Promise.all(promises);
     }
     _initAllDevices(devices) {
         const promises = devices.map((device) => this._initDevice(device));
@@ -202,82 +179,75 @@ class SpinalMonitoring {
     }
     _bindDeviceListener(device, resolve) {
         const listenerModel = device.getListenerModel();
-        return listenerModel.monitored.bind(() => __awaiter(this, void 0, void 0, function* () {
+        return listenerModel.monitored.bind(async () => {
             const isMonitored = listenerModel.monitored.get();
             if (isMonitored) {
-                yield this._handleMonitoredDevice(device, resolve);
+                await this._handleMonitoredDevice(device, resolve);
                 return;
             }
-            yield this._handleStoppedDevice(device, resolve);
-        }), true);
+            await this._handleStoppedDevice(device, resolve);
+        }, true);
     }
-    _handleMonitoredDevice(device, resolve) {
-        return __awaiter(this, void 0, void 0, function* () {
-            device.startCommunicationMetricsLogging();
-            if (this._controlPointsInitialized)
-                yield device.updateCommunicationControlEndpoints();
-            const id = device.Id;
-            this.devices[id] = device;
-            // const alreadyInit = this.devices[String(id)];
-            const deviceName = device.Name;
-            console.log(`[_handleMonitoredDevice] ${deviceName} is monitored, it will be initialized`);
-            // get All data monitor inside the profile
-            const intervals = yield device.getProfileData();
-            const children = intervals
-                .map((interval) => interval.children)
-                .flat()
-                .filter((child) => typeof child !== "undefined" && child !== null);
-            yield this._addToEndpointCreationQueue(device, children); // add to endpoint creation queue
-            // if (!alreadyInit && typeof id !== "undefined") {
-            //    this.devices[id] = device; // store to device object if not already initialized
-            //    resolve(device);
-            //    return device;
-            // }
-            // separate cov items from poll items
-            const [covItems, pollItems] = intervals.reduce((acc, interval) => {
-                var _a, _b, _c, _d;
-                if ((((_a = interval.interval) === null || _a === void 0 ? void 0 : _a.toString().toLowerCase()) === "cov" || ((_b = interval.interval) === null || _b === void 0 ? void 0 : _b.toString().toLowerCase()) === "nan") && ((_c = interval.children) === null || _c === void 0 ? void 0 : _c.length)) {
-                    acc[0].push(...interval.children);
-                }
-                else if ((_d = interval.children) === null || _d === void 0 ? void 0 : _d.length) {
-                    acc[1].push(interval);
-                }
-                return acc;
-            }, [[], []]); // separate cov items from poll items
-            yield this._addToCovQueue(device, covItems); // add to cov queue
-            yield this._addToIntervalQueue(id, pollItems); // add to interval queue
-            resolve(device);
-            return device;
-        });
-    }
-    _handleStoppedDevice(device, resolve) {
-        return __awaiter(this, void 0, void 0, function* () {
-            device.stopCommunicationMetricsLogging();
-            if (this._controlPointsInitialized)
-                yield device.updateCommunicationControlEndpoints();
-            const id = device.Id;
-            const alreadyInit = this.devices[id];
-            const deviceName = device.Name;
-            console.log(`[_handleStoppedDevice] ${deviceName} is stopped`);
-            yield this.removeFromMonitoringMaps(id); // remove from monitoring maps
-            if (device === null || device === void 0 ? void 0 : device.covData)
-                SpinalCov_1.SpinalCov.getInstance().addToStopCovQueue({ spinalDevice: device, children: device.covData });
-            yield (device === null || device === void 0 ? void 0 : device.clearCovList());
-            // Keep the device in the list even if not initialized
-            if (alreadyInit) {
-                delete this.devices[id];
-                // this.devices[id as string | number] = device;
+    async _handleMonitoredDevice(device, resolve) {
+        device.startCommunicationMetricsLogging();
+        if (this._controlPointsInitialized)
+            await device.updateCommunicationControlEndpoints();
+        const id = device.Id;
+        this.devices[id] = device;
+        // const alreadyInit = this.devices[String(id)];
+        const deviceName = device.Name;
+        console.log(`[_handleMonitoredDevice] ${deviceName} is monitored, it will be initialized`);
+        // get All data monitor inside the profile
+        const intervals = await device.getProfileData();
+        const children = intervals
+            .map((interval) => interval.children)
+            .flat()
+            .filter((child) => typeof child !== "undefined" && child !== null);
+        await this._addToEndpointCreationQueue(device, children); // add to endpoint creation queue
+        // if (!alreadyInit && typeof id !== "undefined") {
+        //    this.devices[id] = device; // store to device object if not already initialized
+        //    resolve(device);
+        //    return device;
+        // }
+        // separate cov items from poll items
+        const [covItems, pollItems] = intervals.reduce((acc, interval) => {
+            if ((interval.interval?.toString().toLowerCase() === "cov" || interval.interval?.toString().toLowerCase() === "nan") && interval.children?.length) {
+                acc[0].push(...interval.children);
             }
-            resolve(device);
-        });
+            else if (interval.children?.length) {
+                acc[1].push(interval);
+            }
+            return acc;
+        }, [[], []]); // separate cov items from poll items
+        await this._addToCovQueue(device, covItems); // add to cov queue
+        await this._addToIntervalQueue(id, pollItems); // add to interval queue
+        resolve(device);
+        return device;
     }
-    _addToCovQueue(spinalDevice, children) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (children.length === 0)
-                return;
-            const covData = spinalDevice.pushToCovList(children);
-            SpinalCov_1.SpinalCov.getInstance().addToCovQueue({ spinalDevice, children: covData });
-        });
+    async _handleStoppedDevice(device, resolve) {
+        device.stopCommunicationMetricsLogging();
+        if (this._controlPointsInitialized)
+            await device.updateCommunicationControlEndpoints();
+        const id = device.Id;
+        const alreadyInit = this.devices[id];
+        const deviceName = device.Name;
+        console.log(`[_handleStoppedDevice] ${deviceName} is stopped`);
+        await this.removeFromMonitoringMaps(id); // remove from monitoring maps
+        if (device?.covData)
+            SpinalCov_1.SpinalCov.getInstance().addToStopCovQueue({ spinalDevice: device, children: device.covData });
+        await device?.clearCovList();
+        // Keep the device in the list even if not initialized
+        if (alreadyInit) {
+            delete this.devices[id];
+            // this.devices[id as string | number] = device;
+        }
+        resolve(device);
+    }
+    async _addToCovQueue(spinalDevice, children) {
+        if (children.length === 0)
+            return;
+        const covData = spinalDevice.pushToCovList(children);
+        SpinalCov_1.SpinalCov.getInstance().addToCovQueue({ spinalDevice, children: covData });
     }
     _addToIntervalQueue(id, intervals) {
         for (const { interval } of intervals) {
@@ -332,58 +302,54 @@ class SpinalMonitoring {
                 this.intervalTimesMap.set(interval, valueFiltered);
         }
     }
-    launchUpdating(deviceToUpdate, interval) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const successful = [];
-            const failed = [];
-            let attempted = 0;
-            let nextDeviceIndex = 0;
-            const updateNextDevice = () => __awaiter(this, void 0, void 0, function* () {
-                while (nextDeviceIndex < deviceToUpdate.length) {
-                    const item = deviceToUpdate[nextDeviceIndex++];
-                    const device = this.devices[item.id];
-                    if (!device)
-                        continue;
-                    attempted++;
-                    try {
-                        if (yield device.updateEndpoints(interval))
-                            successful.push(item);
-                        else
-                            failed.push(item);
-                    }
-                    catch (error) {
-                        console.error("[launchUpdating] ", error);
-                        failed.push(item);
-                    }
-                }
-            });
-            const workerCount = Math.min(DEVICE_UPDATE_CONCURRENCY, deviceToUpdate.length);
-            yield Promise.all(Array.from({ length: workerCount }, () => updateNextDevice()));
-            if (attempted > 0 && failed.length === attempted) {
+    async launchUpdating(deviceToUpdate, interval) {
+        const successful = [];
+        const failed = [];
+        let attempted = 0;
+        let nextDeviceIndex = 0;
+        const updateNextDevice = async () => {
+            while (nextDeviceIndex < deviceToUpdate.length) {
+                const item = deviceToUpdate[nextDeviceIndex++];
+                const device = this.devices[item.id];
+                if (!device)
+                    continue;
+                attempted++;
                 try {
-                    yield BacnetUtilities_1.BacnetUtilities.resetClient();
+                    if (await device.updateEndpoints(interval))
+                        successful.push(item);
+                    else
+                        failed.push(item);
                 }
                 catch (error) {
-                    console.error("[launchUpdating] Failed to reset BACnet client after all monitored devices failed", error);
+                    console.error("[launchUpdating] ", error);
+                    failed.push(item);
                 }
             }
-            this.intervalTimesMap.set(interval, [...successful, ...failed]);
-            const new_priority = Date.now() + interval;
-            this._addToPriorityQueue(interval, new_priority);
-            // this.intervalTimesMap.set(new_priority, deviceToUpdate);
-        });
-    }
-    _addToEndpointCreationQueue(spinalDevice, children) {
-        return __awaiter(this, void 0, void 0, function* () {
+        };
+        const workerCount = Math.min(DEVICE_UPDATE_CONCURRENCY, deviceToUpdate.length);
+        await Promise.all(Array.from({ length: workerCount }, () => updateNextDevice()));
+        if (attempted > 0 && failed.length === attempted) {
             try {
-                // Traiter la creation des endpoinrs dans une Queue,
-                // pour eviter l'envoie de plusieurs requête bacnet
-                this._endpointsCreationQueue.addToQueue({ spinalDevice, children });
+                await BacnetUtilities_1.BacnetUtilities.resetClient();
             }
             catch (error) {
-                console.error("[_addToEndpointCreationQueue] ", error);
+                console.error("[launchUpdating] Failed to reset BACnet client after all monitored devices failed", error);
             }
-        });
+        }
+        this.intervalTimesMap.set(interval, [...successful, ...failed]);
+        const new_priority = Date.now() + interval;
+        this._addToPriorityQueue(interval, new_priority);
+        // this.intervalTimesMap.set(new_priority, deviceToUpdate);
+    }
+    async _addToEndpointCreationQueue(spinalDevice, children) {
+        try {
+            // Traiter la creation des endpoinrs dans une Queue,
+            // pour eviter l'envoie de plusieurs requête bacnet
+            this._endpointsCreationQueue.addToQueue({ spinalDevice, children });
+        }
+        catch (error) {
+            console.error("[_addToEndpointCreationQueue] ", error);
+        }
     }
     waitFct(nb) {
         return new Promise((resolve) => {

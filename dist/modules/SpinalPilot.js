@@ -22,15 +22,6 @@
  * with this file. If not, see
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -39,10 +30,10 @@ exports.spinalPilot = void 0;
 const spinal_connector_service_1 = require("spinal-connector-service");
 const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"));
 class SpinalPilot {
-    constructor() {
-        this.queue = new spinal_connector_service_1.SpinalQueue();
-        this.isProcessing = false;
-    }
+    queue = new spinal_connector_service_1.SpinalQueue();
+    isProcessing = false;
+    static instance;
+    constructor() { }
     static getInstance() {
         if (!this.instance) {
             this.instance = new SpinalPilot();
@@ -56,59 +47,53 @@ class SpinalPilot {
             this.pilot();
         });
     }
-    addToPilotList(spinalPilotModel) {
-        return __awaiter(this, void 0, void 0, function* () {
-            this.queue.addToQueue(spinalPilotModel);
-        });
+    async addToPilotList(spinalPilotModel) {
+        this.queue.addToQueue(spinalPilotModel);
     }
-    pilot() {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (this.isProcessing)
-                return;
-            this.isProcessing = true;
-            try {
-                while (!this.queue.isEmpty()) {
-                    const pilot = this.queue.dequeue();
-                    if (!pilot) {
-                        continue;
-                    }
-                    yield this._handlePilot(pilot);
+    async pilot() {
+        if (this.isProcessing)
+            return;
+        this.isProcessing = true;
+        try {
+            while (!this.queue.isEmpty()) {
+                const pilot = this.queue.dequeue();
+                if (!pilot) {
+                    continue;
                 }
+                await this._handlePilot(pilot);
             }
-            finally {
-                this.isProcessing = false;
-            }
-        });
+        }
+        finally {
+            this.isProcessing = false;
+        }
     }
-    _handlePilot(pilot) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const actualState = pilot.state.get();
-            // if the pilot is already treated, we remove it from the graph and exit
-            if (actualState === spinal_connector_service_1.PILOT_STATES.error || actualState === spinal_connector_service_1.PILOT_STATES.success) {
-                console.log("[_handlePilot] pilot already treated with state:", actualState);
-                yield pilot.removeFromGraph();
-                return;
+    async _handlePilot(pilot) {
+        const actualState = pilot.state.get();
+        // if the pilot is already treated, we remove it from the graph and exit
+        if (actualState === spinal_connector_service_1.PILOT_STATES.error || actualState === spinal_connector_service_1.PILOT_STATES.success) {
+            console.log("[_handlePilot] pilot already treated with state:", actualState);
+            await pilot.removeFromGraph();
+            return;
+        }
+        try {
+            pilot.changeState(spinal_connector_service_1.PILOT_STATES.processing);
+            const requests = pilot.requests.get();
+            if (!Array.isArray(requests) || requests.length === 0) {
+                throw new Error("Pilot request list is empty");
             }
-            try {
-                pilot.changeState(spinal_connector_service_1.PILOT_STATES.processing);
-                const requests = pilot.requests.get();
-                if (!Array.isArray(requests) || requests.length === 0) {
-                    throw new Error("Pilot request list is empty");
-                }
-                for (const request of requests) {
-                    yield BacnetUtilities_1.default.sendPilotRequest(request);
-                }
-                console.log("[_handlePilot] pilot success");
-                pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+            for (const request of requests) {
+                await BacnetUtilities_1.default.sendPilotRequest(request);
             }
-            catch (error) {
-                console.error(`[_handlePilot] pilot failed due to: "${error.message}"`);
-                pilot.changeState(spinal_connector_service_1.PILOT_STATES.error);
-            }
-            finally {
-                yield pilot.removeFromGraph();
-            }
-        });
+            console.log("[_handlePilot] pilot success");
+            pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+        }
+        catch (error) {
+            console.error(`[_handlePilot] pilot failed due to: "${error.message}"`);
+            pilot.changeState(spinal_connector_service_1.PILOT_STATES.error);
+        }
+        finally {
+            await pilot.removeFromGraph();
+        }
     }
 }
 const spinalPilot = SpinalPilot.getInstance();

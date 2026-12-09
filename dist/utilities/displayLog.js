@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.spinalLog = void 0;
 const console_1 = require("console");
 class SpinalLog extends console_1.Console {
+    static instance;
     constructor() {
         super(process.stdout, process.stderr);
     }

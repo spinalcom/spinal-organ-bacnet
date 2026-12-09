@@ -22,15 +22,6 @@
  * with this file. If not, see
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -43,30 +34,29 @@ const uuid_1 = require("uuid");
 const node_ipc_1 = __importDefault(require("node-ipc"));
 const spinal_bacnet_service_1 = require("spinal-bacnet-service");
 class BacnetUtilitiesClass {
-    constructor() {
-        this._client = null;
-        this._ipcClient = null;
-        this._clientId = "";
-        this._serverServiceName = "";
-        this._reconnectPromise = null;
-        this._reconnectTimer = null;
-        this.clientState = {
-            consecutiveFailures: 0,
-        };
-    }
+    static REQUEST_TIMEOUT_MS = 300 * 1000;
+    static instance;
+    _client = null;
+    _ipcClient = null;
+    _clientId = "";
+    _serverServiceName = "";
+    _reconnectPromise = null;
+    _reconnectTimer = null;
+    constructor() { }
+    clientState = {
+        consecutiveFailures: 0,
+    };
     static getInstance() {
         if (!this.instance)
             this.instance = new BacnetUtilitiesClass();
         return this.instance;
     }
-    initAndConnect(clientServiceName, serverServiceName, port) {
-        return __awaiter(this, void 0, void 0, function* () {
-            this._clientId = clientServiceName;
-            this._serverServiceName = serverServiceName;
-            this._ipcClient = yield this._connectToServer(port);
-            this._attachIpcClientHandlers(this._ipcClient, port);
-            console.log("[initAndConnect] connected to bacnet service using port", port);
-        });
+    async initAndConnect(clientServiceName, serverServiceName, port) {
+        this._clientId = clientServiceName;
+        this._serverServiceName = serverServiceName;
+        this._ipcClient = await this._connectToServer(port);
+        this._attachIpcClientHandlers(this._ipcClient, port);
+        console.log("[initAndConnect] connected to bacnet service using port", port);
     }
     _attachIpcClientHandlers(client, port) {
         client.on("disconnect", () => {
@@ -130,11 +120,10 @@ class BacnetUtilitiesClass {
                 resolve(client);
             };
             const connectionTimeout = setTimeout(() => {
-                const reason = (lastError === null || lastError === void 0 ? void 0 : lastError.message) ? ` Last error: ${lastError.message}` : "";
+                const reason = lastError?.message ? ` Last error: ${lastError.message}` : "";
                 settleReject(new Error(`Failed to connect to IPC server '${serverServiceName}' on port ${ipcServerPort}: timeout.${reason}`));
             }, 15000);
             node_ipc_1.default.connectToNet(serverServiceName, "127.0.0.1", ipcServerPort, () => {
-                var _a;
                 if (settled)
                     return;
                 const client = node_ipc_1.default.of[serverServiceName];
@@ -152,7 +141,7 @@ class BacnetUtilitiesClass {
                 };
                 client.on("connect", onConnect);
                 client.on("error", onError);
-                if (((_a = client.socket) === null || _a === void 0 ? void 0 : _a.readyState) === "open") {
+                if (client.socket?.readyState === "open") {
                     onConnect();
                 }
             });
@@ -178,23 +167,17 @@ class BacnetUtilitiesClass {
     ////////////////////////////////////////////////////////////////
     ////                  GET ALL BACNET OBJECT LIST              //
     ////////////////////////////////////////////////////////////////
-    _getDeviceObjectList(device_1, SENSOR_TYPES_1) {
-        return __awaiter(this, arguments, void 0, function* (device, SENSOR_TYPES, getListUsingFragment = false) {
-            return this._sendDataToBacnetServer("_getDeviceObjectList", [device, SENSOR_TYPES, getListUsingFragment]);
-        });
+    async _getDeviceObjectList(device, SENSOR_TYPES, getListUsingFragment = false) {
+        return this._sendDataToBacnetServer("_getDeviceObjectList", [device, SENSOR_TYPES, getListUsingFragment]);
     }
     discoverDevices(networkInfo) {
         return this._sendDataToBacnetServer("discoverDevices", [networkInfo]);
     }
-    getItemListByFragment(device, objectId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("getItemListByFragment", [device, objectId]);
-        });
+    async getItemListByFragment(device, objectId) {
+        return this._sendDataToBacnetServer("getItemListByFragment", [device, objectId]);
     }
-    resetClient() {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer(spinal_bacnet_service_1.CLIENT_RESET_EVENT, []);
-        });
+    async resetClient() {
+        return this._sendDataToBacnetServer(spinal_bacnet_service_1.CLIENT_RESET_EVENT, []);
     }
     pingDevice(host) {
         return this._sendDataToBacnetServer("pingDevice", [host]);
@@ -202,43 +185,29 @@ class BacnetUtilitiesClass {
     ////////////////////////////////////////////////////////////////
     ////                  GET OBJECT DETAIL                       //
     ////////////////////////////////////////////////////////////////
-    _getObjectDetail(device, objects) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("_getObjectDetail", [device, objects]);
-        });
+    async _getObjectDetail(device, objects) {
+        return this._sendDataToBacnetServer("_getObjectDetail", [device, objects]);
     }
-    _getObjectDetailWithReadPropertyMultiple(device, objects) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("_getObjectDetailWithReadPropertyMultiple", [device, objects]);
-        });
+    async _getObjectDetailWithReadPropertyMultiple(device, objects) {
+        return this._sendDataToBacnetServer("_getObjectDetailWithReadPropertyMultiple", [device, objects]);
     }
-    _getObjectDetailWithReadProperty(device, objectId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("_getObjectDetailWithReadProperty", [device, objectId]);
-        });
+    async _getObjectDetailWithReadProperty(device, objectId) {
+        return this._sendDataToBacnetServer("_getObjectDetailWithReadProperty", [device, objectId]);
     }
-    _getChildrenNewValue(device, children) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("_getChildrenNewValue", [device, children]);
-        });
+    async _getChildrenNewValue(device, children) {
+        return this._sendDataToBacnetServer("_getChildrenNewValue", [device, children]);
     }
-    _getChildrenNewValueWithMetrics(device, children) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("_getChildrenNewValueWithMetrics", [device, children]);
-        });
+    async _getChildrenNewValueWithMetrics(device, children) {
+        return this._sendDataToBacnetServer("_getChildrenNewValueWithMetrics", [device, children]);
     }
     //////////////////////////////////////////////////////////////////////
     ////                             OTHER UTILITIES                  ////
     //////////////////////////////////////////////////////////////////////
-    _getPropertyValue(address, sadr, objectId, propertyId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("_getPropertyValue", [address, sadr, objectId, propertyId]);
-        });
+    async _getPropertyValue(address, sadr, objectId, propertyId) {
+        return this._sendDataToBacnetServer("_getPropertyValue", [address, sadr, objectId, propertyId]);
     }
-    getDeviceId(address, sadr) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return this._sendDataToBacnetServer("getDeviceId", [address, sadr]);
-        });
+    async getDeviceId(address, sadr) {
+        return this._sendDataToBacnetServer("getDeviceId", [address, sadr]);
     }
     sendPilotRequest(request) {
         return this._sendDataToBacnetServer("writeProperty", [request]);
@@ -247,10 +216,9 @@ class BacnetUtilitiesClass {
     //                         UTILS                      //
     ////////////////////////////////////////////////////////
     _getObjValue(value) {
-        var _a;
         if (typeof value !== "object")
             return value;
-        let temp_value = Array.isArray(value) ? (_a = value[0]) === null || _a === void 0 ? void 0 : _a.value : value.value;
+        let temp_value = Array.isArray(value) ? value[0]?.value : value.value;
         return typeof temp_value === "object" ? "" : temp_value;
     }
     _getPropertyNameByCode(type) {
@@ -307,7 +275,6 @@ class BacnetUtilitiesClass {
         });
     }
 }
-BacnetUtilitiesClass.REQUEST_TIMEOUT_MS = 300 * 1000;
 const BacnetUtilities = BacnetUtilitiesClass.getInstance();
 exports.BacnetUtilities = BacnetUtilities;
 exports.default = BacnetUtilities;

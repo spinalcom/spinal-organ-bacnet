@@ -4,8 +4,7 @@ exports.isDebugLoggingEnabled = isDebugLoggingEnabled;
 exports.configureLogging = configureLogging;
 exports.debugLog = debugLog;
 function isDebugLoggingEnabled() {
-    var _a;
-    const value = (_a = process.env.DEBUG_LOGS) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase();
+    const value = process.env.DEBUG_LOGS?.trim().toLowerCase();
     return value === "1" || value === "true";
 }
 function configureLogging() {

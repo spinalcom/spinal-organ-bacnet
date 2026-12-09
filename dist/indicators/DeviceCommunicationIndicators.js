@@ -4,35 +4,33 @@ exports.DeviceCommunicationIndicators = void 0;
 const ERROR_CATEGORIES = ["bacnetError", "reject", "abort", "timeout", "localError"];
 const MAX_RESPONSE_TIME_SAMPLES = 512;
 class DeviceCommunicationIndicators {
-    constructor() {
-        this._requestsLaunched = 0;
-        this._firstAttemptSuccesses = 0;
-        this._finalSuccesses = 0;
-        this._lastReadCycleRequestedPoints = 0;
-        this._lastReadCycleSuccessfulPoints = 0;
-        this._lastReadCycleFailedPoints = 0;
-        this._lastReadCycleSuccessRatePercent = null;
-        this._lastReadCycleFailureRatePercent = null;
-        this._lastReadCycleResponseTimeP50Ms = null;
-        this._timeouts = 0;
-        this._monitoringActive = false;
-        this._hasReadCycleSinceMonitoringStarted = false;
-        this._retries = 0;
-        this._consecutiveFailures = 0;
-        this._lastSuccessfulExchangeAt = null;
-        this._successfulRequestDurationsMs = [];
-        this._errorsByCategory = {
-            bacnetError: 0,
-            reject: 0,
-            abort: 0,
-            timeout: 0,
-            localError: 0,
-        };
-        this._covSubscriptionStates = new Map();
-        this._successfulRenewals = 0;
-        this._failedSubscriptions = 0;
-        this._failedRenewals = 0;
-    }
+    _requestsLaunched = 0;
+    _firstAttemptSuccesses = 0;
+    _finalSuccesses = 0;
+    _lastReadCycleRequestedPoints = 0;
+    _lastReadCycleSuccessfulPoints = 0;
+    _lastReadCycleFailedPoints = 0;
+    _lastReadCycleSuccessRatePercent = null;
+    _lastReadCycleFailureRatePercent = null;
+    _lastReadCycleResponseTimeP50Ms = null;
+    _timeouts = 0;
+    _monitoringActive = false;
+    _hasReadCycleSinceMonitoringStarted = false;
+    _retries = 0;
+    _consecutiveFailures = 0;
+    _lastSuccessfulExchangeAt = null;
+    _successfulRequestDurationsMs = [];
+    _errorsByCategory = {
+        bacnetError: 0,
+        reject: 0,
+        abort: 0,
+        timeout: 0,
+        localError: 0,
+    };
+    _covSubscriptionStates = new Map();
+    _successfulRenewals = 0;
+    _failedSubscriptions = 0;
+    _failedRenewals = 0;
     setMonitoringActive(active) {
         if (active && !this._monitoringActive) {
             this._consecutiveFailures = 0;
@@ -153,7 +151,7 @@ class DeviceCommunicationIndicators {
             consecutiveFailures: this._consecutiveFailures,
             lastSuccessfulExchangeAt: this._lastSuccessfulExchangeAt,
             secondsSinceLastSuccessfulExchange: this._lastSuccessfulExchangeAt === null ? null : Math.max(0, (now - this._lastSuccessfulExchangeAt) / 1000),
-            errorsByCategory: Object.assign({}, this._errorsByCategory),
+            errorsByCategory: { ...this._errorsByCategory },
             cov: {
                 trackedSubscriptions: this._covSubscriptionStates.size,
                 activeSubscriptions: Array.from(this._covSubscriptionStates.values()).filter(Boolean).length,
@@ -178,7 +176,7 @@ class DeviceCommunicationIndicators {
     }
     static classifyError(error) {
         const value = error;
-        const message = [value === null || value === void 0 ? void 0 : value.name, value === null || value === void 0 ? void 0 : value.message, value === null || value === void 0 ? void 0 : value.code, value === null || value === void 0 ? void 0 : value.errorClass, value === null || value === void 0 ? void 0 : value.errorCode, value === null || value === void 0 ? void 0 : value.errClass, value === null || value === void 0 ? void 0 : value.errCode]
+        const message = [value?.name, value?.message, value?.code, value?.errorClass, value?.errorCode, value?.errClass, value?.errCode]
             .filter((part) => typeof part !== "undefined" && part !== null)
             .join(" ")
             .toLowerCase();
@@ -188,7 +186,7 @@ class DeviceCommunicationIndicators {
             return "reject";
         if (/\babort\b|abort[-_ ]?pdu/.test(message))
             return "abort";
-        if ((value === null || value === void 0 ? void 0 : value.errorClass) || (value === null || value === void 0 ? void 0 : value.errorCode) || (value === null || value === void 0 ? void 0 : value.errClass) || (value === null || value === void 0 ? void 0 : value.errCode) || /bacnet error|error class|error code/.test(message))
+        if (value?.errorClass || value?.errorCode || value?.errClass || value?.errCode || /bacnet error|error class|error code/.test(message))
             return "bacnetError";
         return "localError";
     }

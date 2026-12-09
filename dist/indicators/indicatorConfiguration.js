@@ -4,8 +4,7 @@ exports.isIndicatorEnabled = isIndicatorEnabled;
 exports.areIndicatorsEnabled = areIndicatorsEnabled;
 exports.arePingIndicatorsEnabled = arePingIndicatorsEnabled;
 function isIndicatorEnabled(environmentVariable) {
-    var _a;
-    const value = (_a = process.env[environmentVariable]) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase();
+    const value = process.env[environmentVariable]?.trim().toLowerCase();
     return value === "1" || value === "true";
 }
 function areIndicatorsEnabled() {

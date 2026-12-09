@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getConfig = getConfig;
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 function getConfig() {
     checkAndThrowIfMissing(process.env.ORGAN_NAME, "ORGAN_NAME");
     checkAndThrowIfMissing(process.env.USER_ID, "USER_ID");

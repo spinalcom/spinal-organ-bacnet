@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -37,21 +28,19 @@ function getPingHost(address) {
     return trimmedAddress;
 }
 class DevicePingMonitor {
-    constructor() {
-        this._timer = null;
-        this._isChecking = false;
-        this._host = null;
-        this._onUpdate = null;
-        this._snapshot = {
-            pingStatus: "unknown",
-            pingLastCheckAt: null,
-            pingResponseTimeMs: null,
-        };
-    }
+    _timer = null;
+    _isChecking = false;
+    _host = null;
+    _onUpdate = null;
+    _snapshot = {
+        pingStatus: "unknown",
+        pingLastCheckAt: null,
+        pingResponseTimeMs: null,
+    };
     start(address, onUpdate) {
         if (this._timer)
             return;
-        if (!(address === null || address === void 0 ? void 0 : address.trim())) {
+        if (!address?.trim()) {
             console.error("[DevicePingMonitor] Cannot start ICMP ping without a device address");
             return;
         }
@@ -64,36 +53,33 @@ class DevicePingMonitor {
         this._timer.unref();
     }
     fetchCurrentIndicators() {
-        return Object.assign({}, this._snapshot);
+        return { ...this._snapshot };
     }
-    _check() {
-        return __awaiter(this, void 0, void 0, function* () {
-            var _a, _b;
-            if (!this._host || this._isChecking)
-                return;
-            this._isChecking = true;
-            try {
-                const result = yield BacnetUtilities_1.default.pingDevice(this._host);
-                this._snapshot = {
-                    pingStatus: result.reachable ? "online" : "offline",
-                    pingLastCheckAt: Date.now(),
-                    pingResponseTimeMs: result.responseTimeMs,
-                };
-                (0, debugLog_1.debugLog)(`[DevicePingMonitor] ${this._host} is ${this._snapshot.pingStatus}; response time: ${(_a = this._snapshot.pingResponseTimeMs) !== null && _a !== void 0 ? _a : "n/a"}ms`);
-            }
-            catch (error) {
-                this._snapshot = {
-                    pingStatus: "offline",
-                    pingLastCheckAt: Date.now(),
-                    pingResponseTimeMs: null,
-                };
-                (0, debugLog_1.debugLog)(`[DevicePingMonitor] ICMP ping failed for ${this._host}:`, error);
-            }
-            finally {
-                this._isChecking = false;
-                (_b = this._onUpdate) === null || _b === void 0 ? void 0 : _b.call(this);
-            }
-        });
+    async _check() {
+        if (!this._host || this._isChecking)
+            return;
+        this._isChecking = true;
+        try {
+            const result = await BacnetUtilities_1.default.pingDevice(this._host);
+            this._snapshot = {
+                pingStatus: result.reachable ? "online" : "offline",
+                pingLastCheckAt: Date.now(),
+                pingResponseTimeMs: result.responseTimeMs,
+            };
+            (0, debugLog_1.debugLog)(`[DevicePingMonitor] ${this._host} is ${this._snapshot.pingStatus}; response time: ${this._snapshot.pingResponseTimeMs ?? "n/a"}ms`);
+        }
+        catch (error) {
+            this._snapshot = {
+                pingStatus: "offline",
+                pingLastCheckAt: Date.now(),
+                pingResponseTimeMs: null,
+            };
+            (0, debugLog_1.debugLog)(`[DevicePingMonitor] ICMP ping failed for ${this._host}:`, error);
+        }
+        finally {
+            this._isChecking = false;
+            this._onUpdate?.();
+        }
     }
 }
 exports.DevicePingMonitor = DevicePingMonitor;
