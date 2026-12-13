@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "kind": "organ",
+  "node": "24",
+  "install": { "mode": "spinalcom-utils", "libraries": "lock" },
+  "build": { "mode": "npm" },
+  "run": [
+    {
+      "name": "main",
+      "script": "dist/index.js",
+      "mode": "daemon",
+      "default": true,
+      "description": "Reads the BACnet devices of the site into the hub and keeps their values up to date"
+    }
+  ],
+  "env": { "template": ".env copy", "secrets": ["PASSWORD"] },
+  "needs": ["spinalhub"]
+}
