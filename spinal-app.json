@@ -9,10 +9,12 @@
       "name": "main",
       "script": "dist/index.js",
       "mode": "daemon",
+      "nodeOptions": "--max-old-space-size=4096",
       "default": true,
       "description": "Reads the BACnet devices of the site into the hub and keeps their values up to date"
     }
   ],
   "env": { "template": ".env copy", "secrets": ["PASSWORD"] },
+  "network": "host",
   "needs": ["spinalhub"]
 }
