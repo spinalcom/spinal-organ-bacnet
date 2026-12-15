@@ -4,6 +4,7 @@
   "node": "24",
   "install": { "mode": "spinalcom-utils", "libraries": "lock" },
   "build": { "mode": "npm" },
+  "systemPackages": ["iputils-ping"],
   "run": [
     {
       "name": "main",
@@ -16,5 +17,5 @@
   ],
   "env": { "template": ".env copy", "secrets": ["PASSWORD"] },
   "network": "host",
-  "needs": ["spinalhub"]
+  "needs": ["spinalhub", "bacnet-service"]
 }
