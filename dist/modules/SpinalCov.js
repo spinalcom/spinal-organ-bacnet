@@ -86,18 +86,21 @@ class SpinalCov extends events_1.default {
     }
     processToDataTreatment(list, eventName) {
         return __awaiter(this, void 0, void 0, function* () {
-            var _a;
+            var _a, _b;
             const formatted = [];
             const devicesToRefresh = new Set();
             for (const { spinalDevice, children } of list) {
                 const ip = (_a = spinalDevice === null || spinalDevice === void 0 ? void 0 : spinalDevice.device) === null || _a === void 0 ? void 0 : _a.address;
                 if (!ip)
                     continue; // skip if no ip
+                // Clé IP + deviceId : plusieurs automates MS/TP derrière un même routeur partagent la même IP ;
+                // une clé IP seule faisait écraser l'automate précédent (ses COV n'étaient plus appliquées).
+                const monitoredKey = this._getMonitoredKey(ip, (_b = spinalDevice === null || spinalDevice === void 0 ? void 0 : spinalDevice.device) === null || _b === void 0 ? void 0 : _b.deviceId);
                 if (eventName === GlobalVariables_1.COV_EVENTS_NAMES.subscribe)
-                    this.itemMonitored.set(ip, { spinalDevice, children }); // Store the device
-                else if (eventName === GlobalVariables_1.COV_EVENTS_NAMES.unsubscribe && this.itemMonitored.has(ip)) {
-                    console.log(`[processToDataTreatment] [COV] - Unsubscribing from device ${ip}`);
-                    this.itemMonitored.delete(ip); // Remove the device
+                    this.itemMonitored.set(monitoredKey, { spinalDevice, children }); // Store the device
+                else if (eventName === GlobalVariables_1.COV_EVENTS_NAMES.unsubscribe && this.itemMonitored.has(monitoredKey)) {
+                    console.log(`[processToDataTreatment] [COV] - Unsubscribing from device ${monitoredKey}`);
+                    this.itemMonitored.delete(monitoredKey); // Remove the device
                 }
                 for (const child of children) {
                     const key = this._getSubscriptionKey(ip, child);
@@ -164,9 +167,20 @@ class SpinalCov extends events_1.default {
         return forked;
     }
     */
+    _getMonitoredKey(ip, deviceId) {
+        return `${ip}|${deviceId !== null && deviceId !== void 0 ? deviceId : ""}`;
+    }
     _updateDeviceValue(address, request) {
         return __awaiter(this, void 0, void 0, function* () {
-            const monitoredData = this.itemMonitored.get(address);
+            var _a;
+            const deviceId = (_a = request === null || request === void 0 ? void 0 : request.initiatingDeviceId) === null || _a === void 0 ? void 0 : _a.instance;
+            let monitoredData = this.itemMonitored.get(this._getMonitoredKey(address, deviceId));
+            if (!monitoredData) {
+                // automate sans deviceId connu : repli sur l'IP si elle est unique
+                const candidates = Array.from(this.itemMonitored.entries()).filter(([key]) => key.startsWith(`${address}|`));
+                if (candidates.length === 1)
+                    monitoredData = candidates[0][1];
+            }
             if (!monitoredData)
                 return;
             const currentValue = request.values.find((v) => { var _a; return ((_a = v.property) === null || _a === void 0 ? void 0 : _a.id) === GlobalVariables_1.PropertyIds.PROP_PRESENT_VALUE; });

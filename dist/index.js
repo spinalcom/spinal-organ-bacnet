@@ -81,6 +81,7 @@ const BacnetUtilities_1 = __importDefault(require("./utilities/BacnetUtilities")
 const spinal_bacnet_service_1 = require("spinal-bacnet-service");
 const clearOrgan_1 = require("./utilities/clearOrgan");
 const config_1 = require("./config");
+const SpinalToolkitBridge_1 = require("./modules/SpinalToolkitBridge");
 (0, debugLog_1.configureLogging)();
 // const { protocol, host, port, userId, password, path, name } = config.spinalConnector;
 //// Load environment variables for the organ configuration
@@ -135,6 +136,8 @@ spinalConnectorService
         });
     }
     (0, Functions_1.bindAllModels)(organModel);
+    // assistant d'intégration / commissioning (optionnel, activé par BACNET_TOOLKIT_PORT)
+    (0, SpinalToolkitBridge_1.startToolkitIfConfigured)(organModel).catch((error) => console.error("[toolkit] démarrage impossible", error));
 }))
     .catch((err) => {
     console.error("[catchCallback] Error", err);

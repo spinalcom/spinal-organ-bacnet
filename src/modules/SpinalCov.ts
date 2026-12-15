@@ -102,10 +102,13 @@ class SpinalCov extends EventEmitter {
 			const ip = spinalDevice?.device?.address;
 			if (!ip) continue; // skip if no ip
 
-			if (eventName === COV_EVENTS_NAMES.subscribe) this.itemMonitored.set(ip, { spinalDevice, children }); // Store the device
-			else if (eventName === COV_EVENTS_NAMES.unsubscribe && this.itemMonitored.has(ip)) {
-				console.log(`[processToDataTreatment] [COV] - Unsubscribing from device ${ip}`);
-				this.itemMonitored.delete(ip); // Remove the device
+			// Clé IP + deviceId : plusieurs automates MS/TP derrière un même routeur partagent la même IP ;
+			// une clé IP seule faisait écraser l'automate précédent (ses COV n'étaient plus appliquées).
+			const monitoredKey = this._getMonitoredKey(ip, spinalDevice?.device?.deviceId);
+			if (eventName === COV_EVENTS_NAMES.subscribe) this.itemMonitored.set(monitoredKey, { spinalDevice, children }); // Store the device
+			else if (eventName === COV_EVENTS_NAMES.unsubscribe && this.itemMonitored.has(monitoredKey)) {
+				console.log(`[processToDataTreatment] [COV] - Unsubscribing from device ${monitoredKey}`);
+				this.itemMonitored.delete(monitoredKey); // Remove the device
 			}
 
 			for (const child of children) {
@@ -177,8 +180,18 @@ class SpinalCov extends EventEmitter {
         return forked;
     }
     */
+	private _getMonitoredKey(ip: string, deviceId: unknown): string {
+		return `${ip}|${deviceId ?? ""}`;
+	}
+
 	public async _updateDeviceValue(address: string, request: any) {
-		const monitoredData = this.itemMonitored.get(address);
+		const deviceId = request?.initiatingDeviceId?.instance;
+		let monitoredData = this.itemMonitored.get(this._getMonitoredKey(address, deviceId));
+		if (!monitoredData) {
+			// automate sans deviceId connu : repli sur l'IP si elle est unique
+			const candidates = Array.from(this.itemMonitored.entries()).filter(([key]) => key.startsWith(`${address}|`));
+			if (candidates.length === 1) monitoredData = candidates[0][1];
+		}
 		if (!monitoredData) return;
 
 		const currentValue = request.values.find((v: any) => v.property?.id === PropertyIds.PROP_PRESENT_VALUE);

@@ -1,13 +1,14 @@
 {
   "name": "spinal-organ-bacnet",
-  "version": "3.5.1",
+  "version": "3.6.0",
   "description": "",
   "main": "index.js",
   "scripts": {
     "build": "tsc",
     "start": "npm run build && node dist/index.js",
     "pm2": "npm run build && pm2 start ecosystem.config.js",
-    "cut-postinstall": "npm dedupe"
+    "cut-postinstall": "npm dedupe",
+    "test": "npm run build && node --test test/**/*.cjs"
   },
   "keywords": [],
   "author": "",
@@ -45,5 +46,8 @@
     "spinal-env-viewer-graph-service": "Spinal-Graph-Service",
     "spinal-env-viewer-plugin-documentation-service": "spinal-env-viewer-plugin-documentation-service",
     "spinal-bacnet-service": "spinal-bacnet-service"
+  },
+  "optionalDependencies": {
+    "spinal-bacnet-toolkit": "file:../spinal-bacnet-toolkit"
   }
 }

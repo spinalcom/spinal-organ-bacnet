@@ -144,7 +144,13 @@ class SpinalMonitoring {
                 const { priority, element } = this.priorityQueue.dequeue();
                 const itsTimeToExecute = priority && priority <= Date.now();
                 if (itsTimeToExecute) {
-                    yield this.triggerIntervalUpdate(element);
+                    // Non bloquant : un intervalle lent (automates hors ligne, timeouts) ne retarde plus
+                    // les autres intervalles. L'élément n'est remis en file qu'à la fin de launchUpdating,
+                    // il ne peut donc pas y avoir deux exécutions simultanées du même intervalle.
+                    this.triggerIntervalUpdate(element).catch((error) => {
+                        console.error("[startMonitoring] interval update failed", error);
+                        this._addToPriorityQueue(element.interval, Date.now() + element.interval);
+                    });
                 }
                 else
                     yield this.requeueIfNotReady(element, priority);

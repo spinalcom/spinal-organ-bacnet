@@ -30,6 +30,7 @@ declare class SpinalCov extends EventEmitter {
     processToDataTreatment(list: ICovData[], eventName: (typeof COV_EVENTS_NAMES)[keyof typeof COV_EVENTS_NAMES]): Promise<void>;
     private _checkCovStatus;
     private formatChildren;
+    private _getMonitoredKey;
     _updateDeviceValue(address: string, request: any): Promise<boolean[]>;
     private _listenEvents;
     private _getSubscriptionKey;
