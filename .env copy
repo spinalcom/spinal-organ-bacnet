@@ -1,0 +1,51 @@
+# Nom de l organ dans SpinalCom ; sert aussi de nom de repli au client BACnet.
+ORGAN_NAME=XXX
+USER_ID=XXX
+PASSWORD=XXX
+PROTOCOL=XXX
+HOST=XXX
+PORT=XXX
+
+
+ORGAN_FOLDER_PATH=XXX
+BACNET_PRIORITY=XXX
+
+# Avec 1/true, efface les donnees de l organ si leur format est incompatible (operation destructive).
+CLEAR_ORGAN_IF_NOT_COMPATIBLE=XXX
+
+
+
+
+# Avec 1/true, lance un service BACnet local ; sinon, se connecte au service configure.
+LAUNCH_OWN_BACNET_SERVICE=XXX
+
+# Port du service BACnet local ; valeur par defaut : 47810.
+BACNET_SERVICE_PORT=XXX
+
+
+
+# Avec 1/true, demande au service BACnet (local) d'activer ses logs.
+LOG_BACNET_SERVICE=XXX
+
+
+# Avec 1/true, ignore la creation initiale des endpoints dans le graphe.
+SKIP_ENDPOINTS_INITIALIZATION=XXX
+
+# Ces deux options activent independamment les indicateurs BACnet et les pings.
+# Toute autre valeur (ou variable absente) laisse le profil concerne inactif et intact.
+ADD_BACNET_INDICATORS=XXX
+ADD_PING_INDICATORS=XXX
+INDICATORS_CONTEXT_NAME=XXX
+
+
+# Intervalle entre les pings des devices, en secondes.
+DEVICE_PING_INTERVAL_SECONDS=XXX
+
+# Affiche les logs de debug avec 1/true.
+DEBUG_LOGS=XXX
+
+
+# Durée de vie des abonnements COV du service (s), renouvelés à 80 %
+BACNET_COV_LIFETIME=XXX
+# Découverte : arrêt anticipé après N ms sans nouvel I-Am (0 = attendre 15 s comme avant)
+BACNET_DISCOVERY_QUIET_MS=XXX

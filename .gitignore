@@ -13,3 +13,4 @@ vpn
 .env*
 !.envs/
 !.envs/index.js
+!.env copy
