@@ -99,23 +99,14 @@ test("builds the configured ping controlpoints and time-series values", () => {
 	assert.equal(getCommunicationControlEndpointTimeSeriesValue("bacnet_ping_response_time", 8.5, profile), 8.5);
 });
 
-test("selects communication and ping profiles independently", () => {
-	const originalIndicators = process.env.ADD_INDICATORS;
-	const originalPingIndicators = process.env.ADD_PING_INDICATORS;
-	try {
-		process.env.ADD_INDICATORS = "true";
-		process.env.ADD_PING_INDICATORS = "false";
-		assert.equal(getEnabledCommunicationControlProfiles().length, 1);
-		assert.equal(getEnabledCommunicationControlProfiles("icmpPing").length, 0);
+test("selects communication and ping profiles independently (réglage de l'automate)", () => {
+	const settings = { bacnet: true, ping: false };
+	const isEnabled = (kind) => settings[kind];
+	assert.equal(getEnabledCommunicationControlProfiles(undefined, isEnabled).length, 1);
+	assert.equal(getEnabledCommunicationControlProfiles("icmpPing", isEnabled).length, 0);
 
-		process.env.ADD_INDICATORS = "false";
-		process.env.ADD_PING_INDICATORS = "true";
-		assert.equal(getEnabledCommunicationControlProfiles().length, 0);
-		assert.equal(getEnabledCommunicationControlProfiles("icmpPing").length, 1);
-	} finally {
-		if (typeof originalIndicators === "undefined") delete process.env.ADD_INDICATORS;
-		else process.env.ADD_INDICATORS = originalIndicators;
-		if (typeof originalPingIndicators === "undefined") delete process.env.ADD_PING_INDICATORS;
-		else process.env.ADD_PING_INDICATORS = originalPingIndicators;
-	}
+	settings.bacnet = false;
+	settings.ping = true;
+	assert.equal(getEnabledCommunicationControlProfiles(undefined, isEnabled).length, 0);
+	assert.equal(getEnabledCommunicationControlProfiles("icmpPing", isEnabled).length, 1);
 });

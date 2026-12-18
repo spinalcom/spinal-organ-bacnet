@@ -82,11 +82,14 @@ test("sends ping requests through the BACnet service and returns its response", 
 
 		return emit(eventName, request);
 	};
+	const previousConnected = BacnetUtilities._connected;
 	BacnetUtilities._ipcClient = client;
+	BacnetUtilities._connected = true; // client factice : considéré connecté
 
 	try {
 		assert.deepEqual(await BacnetUtilities.pingDevice("192.168.1.20"), pingResult);
 	} finally {
 		BacnetUtilities._ipcClient = previousClient;
+		BacnetUtilities._connected = previousConnected;
 	}
 });

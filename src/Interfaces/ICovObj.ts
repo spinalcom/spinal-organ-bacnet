@@ -6,9 +6,6 @@ import { IObjectId } from "./IObjectId";
 
 export interface ICovData {
     spinalDevice: SpinalDevice;
-    // networkService: NetworkService;
-    // spinalModel: SpinalListenerModel;
-    // network: SpinalNode;
     children: IObjectId[];
 }
 

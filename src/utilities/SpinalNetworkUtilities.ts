@@ -36,6 +36,7 @@ import { SpinalGraphService } from "spinal-env-viewer-graph-service";
 import { decodeBitStringValue } from "./Functions";
 import { Model } from "spinal-core-connectorjs";
 import { debugLog } from "./debugLog";
+import type { IndicatorPredicate } from "../indicators/indicatorConfiguration";
 import { CommunicationControlProfileConfig, getCommunicationControlEndpoints, getCommunicationControlEndpointTimeSeriesValue, getEnabledCommunicationControlProfiles } from "../indicators/communicationControlEndpoints";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 
@@ -43,6 +44,9 @@ const bmsTypeNames = [SpinalBmsNetwork.nodeTypeName, SpinalBmsDevice.nodeTypeNam
 type BmsNodeType = (typeof bmsTypeNames)[number];
 
 type InputDataTypes = ({ name: string; type: string } | InputDataDevice | InputDataEndpointGroup | InputDataEndpoint) & { [key: string]: any };
+
+/** contexte des points d'indicateurs quand INDICATORS_CONTEXT_NAME n'est pas renseignée */
+export const DEFAULT_INDICATORS_CONTEXT_NAME = ".Bacnet_devices_indicators";
 
 class SpinalNetworkUtilitiesClass {
 	private static _instance: SpinalNetworkUtilitiesClass;
@@ -73,8 +77,8 @@ class SpinalNetworkUtilitiesClass {
 	}
 
 	public async getOrCreateIndicatorsContext(graph: SpinalGraph): Promise<SpinalContext> {
-		const contextName = process.env.INDICATORS_CONTEXT_NAME?.trim();
-		if (!contextName) throw new Error("Environment variable INDICATORS_CONTEXT_NAME is missing");
+		// contexte des points d'indicateurs : nom par défaut, modifiable par INDICATORS_CONTEXT_NAME
+		const contextName = process.env.INDICATORS_CONTEXT_NAME?.trim() || DEFAULT_INDICATORS_CONTEXT_NAME;
 
 		let contextsByName = this._indicatorsContexts.get(graph);
 		if (!contextsByName) {
@@ -108,8 +112,15 @@ class SpinalNetworkUtilitiesClass {
 		return graph.addContext(new SpinalContext(contextName));
 	}
 
-	public async updateCommunicationControlEndpoints(deviceNode: SpinalNode, indicatorContext: SpinalContext, snapshot: DeviceCommunicationIndicatorsSnapshot, recordTimeSeries = true, trigger?: string): Promise<void> {
-		for (const profile of getEnabledCommunicationControlProfiles(trigger)) {
+	public async updateCommunicationControlEndpoints(
+		deviceNode: SpinalNode,
+		indicatorContext: SpinalContext,
+		snapshot: DeviceCommunicationIndicatorsSnapshot,
+		recordTimeSeries = true,
+		trigger: string | undefined,
+		isEnabled: IndicatorPredicate,
+	): Promise<void> {
+		for (const profile of getEnabledCommunicationControlProfiles(trigger, isEnabled)) {
 			await this._updateCommunicationControlProfile(deviceNode, indicatorContext, snapshot, profile, recordTimeSeries);
 		}
 	}
@@ -241,21 +252,6 @@ class SpinalNetworkUtilitiesClass {
 
 	public async initSpinalBacnetValueModel(spinalModel: SpinalBacnetValueModel): Promise<IDataBacnetValue> {
 		const { node, context, network, organ } = await spinalModel.getAllItem();
-
-		// if (node) SpinalGraphService._addNode(node);
-		// if (context) SpinalGraphService._addNode(context);
-		// if (graph) SpinalGraphService._addNode(graph);
-		// if (network) SpinalGraphService._addNode(network);
-
-		// const networkService: NetworkService = new NetworkService(false);
-		// const organNetwork = {
-		//    contextName: context.getName().get(),
-		//    contextType: context.getType().get(),
-		//    networkType: network.getType().get(),
-		//    networkName: network.getName().get()
-		// };
-
-		// await networkService.init(graph, organNetwork);
 
 		return { device: node, context, network, organ };
 	}
@@ -663,13 +659,6 @@ class SpinalNetworkUtilitiesClass {
 		const promises = [discoverModel.getGraph(), discoverModel.getContext(), discoverModel.getOrgan()];
 		const [graph, context, organ] = await Promise.all(promises);
 		if (!(graph instanceof SpinalGraph)) throw new Error("Discover model graph is not a SpinalGraph");
-
-		// const organ = {
-		//    contextName: context.getName().get(),
-		//    contextType: context.getType().get(),
-		//    networkType: organNode.getType().get(),
-		//    networkName: organNode.getName().get()
-		// };
 
 		return { graph, organ, context };
 	}

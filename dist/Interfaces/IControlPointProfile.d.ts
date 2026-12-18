@@ -17,7 +17,8 @@ export interface CommunicationControlProfileConfig {
     name: string;
     relation: string;
     indicatorProfile: string;
-    enabledWhen?: string;
+    /** famille d'indicateurs (réglage par automate) qui active ce profil */
+    enabledWhen?: "bacnet" | "ping";
     trigger?: string;
     endpoints: ControlPointEndpointConfig[];
 }

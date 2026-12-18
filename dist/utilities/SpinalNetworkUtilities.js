@@ -32,7 +32,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SpinalNetworkUtilities = void 0;
+exports.SpinalNetworkUtilities = exports.DEFAULT_INDICATORS_CONTEXT_NAME = void 0;
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
 const spinal_model_graph_1 = require("spinal-model-graph");
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
@@ -44,6 +44,8 @@ const Functions_1 = require("./Functions");
 const debugLog_1 = require("./debugLog");
 const communicationControlEndpoints_1 = require("../indicators/communicationControlEndpoints");
 const bmsTypeNames = [spinal_model_bmsnetwork_1.SpinalBmsNetwork.nodeTypeName, spinal_model_bmsnetwork_1.SpinalBmsDevice.nodeTypeName, spinal_model_bmsnetwork_1.SpinalBmsEndpointGroup.nodeTypeName, spinal_model_bmsnetwork_1.SpinalBmsEndpoint.nodeTypeName];
+/** contexte des points d'indicateurs quand INDICATORS_CONTEXT_NAME n'est pas renseignée */
+exports.DEFAULT_INDICATORS_CONTEXT_NAME = ".Bacnet_devices_indicators";
 class SpinalNetworkUtilitiesClass {
     constructor() {
         this._timeSeriesService = null;
@@ -72,9 +74,8 @@ class SpinalNetworkUtilitiesClass {
     getOrCreateIndicatorsContext(graph) {
         return __awaiter(this, void 0, void 0, function* () {
             var _a;
-            const contextName = (_a = process.env.INDICATORS_CONTEXT_NAME) === null || _a === void 0 ? void 0 : _a.trim();
-            if (!contextName)
-                throw new Error("Environment variable INDICATORS_CONTEXT_NAME is missing");
+            // contexte des points d'indicateurs : nom par défaut, modifiable par INDICATORS_CONTEXT_NAME
+            const contextName = ((_a = process.env.INDICATORS_CONTEXT_NAME) === null || _a === void 0 ? void 0 : _a.trim()) || exports.DEFAULT_INDICATORS_CONTEXT_NAME;
             let contextsByName = this._indicatorsContexts.get(graph);
             if (!contextsByName) {
                 contextsByName = new Map();
@@ -107,8 +108,8 @@ class SpinalNetworkUtilitiesClass {
         });
     }
     updateCommunicationControlEndpoints(deviceNode_1, indicatorContext_1, snapshot_1) {
-        return __awaiter(this, arguments, void 0, function* (deviceNode, indicatorContext, snapshot, recordTimeSeries = true, trigger) {
-            for (const profile of (0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)(trigger)) {
+        return __awaiter(this, arguments, void 0, function* (deviceNode, indicatorContext, snapshot, recordTimeSeries = true, trigger, isEnabled) {
+            for (const profile of (0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)(trigger, isEnabled)) {
                 yield this._updateCommunicationControlProfile(deviceNode, indicatorContext, snapshot, profile, recordTimeSeries);
             }
         });
@@ -242,18 +243,6 @@ class SpinalNetworkUtilitiesClass {
     initSpinalBacnetValueModel(spinalModel) {
         return __awaiter(this, void 0, void 0, function* () {
             const { node, context, network, organ } = yield spinalModel.getAllItem();
-            // if (node) SpinalGraphService._addNode(node);
-            // if (context) SpinalGraphService._addNode(context);
-            // if (graph) SpinalGraphService._addNode(graph);
-            // if (network) SpinalGraphService._addNode(network);
-            // const networkService: NetworkService = new NetworkService(false);
-            // const organNetwork = {
-            //    contextName: context.getName().get(),
-            //    contextType: context.getType().get(),
-            //    networkType: network.getType().get(),
-            //    networkName: network.getName().get()
-            // };
-            // await networkService.init(graph, organNetwork);
             return { device: node, context, network, organ };
         });
     }
@@ -619,12 +608,6 @@ class SpinalNetworkUtilitiesClass {
             const [graph, context, organ] = yield Promise.all(promises);
             if (!(graph instanceof spinal_model_graph_1.SpinalGraph))
                 throw new Error("Discover model graph is not a SpinalGraph");
-            // const organ = {
-            //    contextName: context.getName().get(),
-            //    contextType: context.getType().get(),
-            //    networkType: organNode.getType().get(),
-            //    networkName: organNode.getName().get()
-            // };
             return { graph, organ, context };
         });
     }

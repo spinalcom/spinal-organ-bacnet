@@ -61,6 +61,13 @@ export class DevicePingMonitor {
 		this._timer.unref();
 	}
 
+	/** Arrête les pings (indicateurs ping désactivés) ; un nouvel appel à start() les relance. */
+	public stop(): void {
+		if (this._timer) clearInterval(this._timer);
+		this._timer = null;
+		this._snapshot = { pingStatus: "unknown", pingLastCheckAt: null, pingResponseTimeMs: null };
+	}
+
 	public fetchCurrentIndicators(): DevicePingSnapshot {
 		return { ...this._snapshot };
 	}

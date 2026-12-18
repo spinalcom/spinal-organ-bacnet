@@ -46,8 +46,5 @@
     "spinal-env-viewer-graph-service": "Spinal-Graph-Service",
     "spinal-env-viewer-plugin-documentation-service": "spinal-env-viewer-plugin-documentation-service",
     "spinal-bacnet-service": "spinal-bacnet-service"
-  },
-  "optionalDependencies": {
-    "spinal-bacnet-toolkit": "file:../spinal-bacnet-toolkit"
   }
 }

@@ -37,7 +37,6 @@ import { launchBacnetService, SERVICE_NAME } from "spinal-bacnet-service";
 import { clearOrgan } from "./utilities/clearOrgan";
 
 import { getConfig } from "./config";
-import { startToolkitIfConfigured } from "./modules/SpinalToolkitBridge";
 
 configureLogging();
 
@@ -108,8 +107,8 @@ spinalConnectorService
 
 		bindAllModels(organModel as SpinalOrganConfigModel);
 
-		// assistant d'intégration / commissioning (optionnel, activé par BACNET_TOOLKIT_PORT)
-		startToolkitIfConfigured(organModel).catch((error) => console.error("[toolkit] démarrage impossible", error));
+		// l'ancien assistant HTTP (spinal-bacnet-toolkit) publiait son adresse dans le modèle : on la retire
+		if ((organModel as any).bacnetAssistant) (organModel as any).rem_attr("bacnetAssistant");
 	})
 	.catch((err) => {
 		console.error("[catchCallback] Error", err);

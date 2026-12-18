@@ -6,15 +6,15 @@ exports.getCommunicationControlEndpoints = getCommunicationControlEndpoints;
 exports.getCommunicationControlEndpointTimeSeriesValue = getCommunicationControlEndpointTimeSeriesValue;
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
 const ControlPointProfiles_1 = require("./ControlPointProfiles");
-const indicatorConfiguration_1 = require("./indicatorConfiguration");
 const ENDPOINT_TYPE_ID = "BACnetCommunicationIndicator";
 const ENDPOINT_NODE_TYPE = spinal_model_bmsnetwork_1.SpinalBmsEndpoint.nodeTypeName;
 exports.COMMUNICATION_CONTROL_PROFILES = Object.values(ControlPointProfiles_1.Profiles);
-function getEnabledCommunicationControlProfiles(trigger) {
+/** Profils d'indicateurs actifs pour un automate (`isEnabled` : son réglage par famille). */
+function getEnabledCommunicationControlProfiles(trigger, isEnabled) {
     return exports.COMMUNICATION_CONTROL_PROFILES.filter((profile) => {
         if (trigger ? profile.trigger !== trigger : Boolean(profile.trigger))
             return false;
-        return !profile.enabledWhen || (0, indicatorConfiguration_1.isIndicatorEnabled)(profile.enabledWhen);
+        return !profile.enabledWhen || isEnabled(profile.enabledWhen);
     });
 }
 const defaultProfile = ControlPointProfiles_1.Profiles.bacnet;

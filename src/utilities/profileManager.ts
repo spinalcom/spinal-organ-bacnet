@@ -24,6 +24,17 @@ export default class ProfileManager extends EventEmitter {
 	private static instance: ProfileManager;
 	private _profiles: Map<string, IProfileData[]>;
 	private _isProcessingQueue: boolean = false;
+	private _boundProfiles: Set<string> = new Set();
+	private _changeTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+	private _refreshing: Set<string> = new Set();
+	private _refreshPending: Set<string> = new Set();
+
+	/**
+	 * Délai de regroupement des modifications d'un profil (ms). Plusieurs écritures rapprochées (réglages
+	 * successifs depuis le Studio, action groupée en plusieurs étapes) ne déclenchent qu'une relecture
+	 * et un seul « changed ». BACNET_PROFILE_CHANGE_DELAY_MS, 3000 par défaut.
+	 */
+	public static changeDelayMs = Math.max(0, Number(process.env.BACNET_PROFILE_CHANGE_DELAY_MS ?? 3000) || 0);
 
 	private constructor() {
 		super();
@@ -59,18 +70,48 @@ export default class ProfileManager extends EventEmitter {
 	}
 
 	private _bindProfileNode(profileSpinalNode: SpinalNode): void {
-		profileSpinalNode.info.directModificationDate.bind(async () => {
-			try {
-				console.log("[bindCallback] Profil has been updated");
-				const profileId = profileSpinalNode.getId().get();
-				const data = await this._fetchProfileData(profileSpinalNode);
-				this._profiles.set(profileId, data);
-				console.log("[bindCallback] data => ", data);
-				this.emit("changed", { profileId, data });
-			} catch (error) {
-				console.error("[bindCallback] Failed to refresh profile data", error);
-			}
-		}, false);
+		const profileId = profileSpinalNode.getId().get();
+		if (this._boundProfiles.has(profileId)) return;
+		this._boundProfiles.add(profileId);
+		profileSpinalNode.info.directModificationDate.bind(() => this.scheduleRefresh(profileSpinalNode), false);
+	}
+
+	/** relit le profil après un délai de calme : les modifications rapprochées sont regroupées */
+	public scheduleRefresh(profileSpinalNode: SpinalNode): void {
+		const profileId = profileSpinalNode.getId().get();
+		const previous = this._changeTimers.get(profileId);
+		if (previous) clearTimeout(previous);
+		const timer = setTimeout(() => {
+			this._changeTimers.delete(profileId);
+			void this.refreshProfile(profileSpinalNode);
+		}, ProfileManager.changeDelayMs);
+		this._changeTimers.set(profileId, timer);
+	}
+
+	/** relit le profil et émet « changed » ; une modification arrivée pendant la relecture en relance une */
+	public async refreshProfile(profileSpinalNode: SpinalNode): Promise<void> {
+		const profileId = profileSpinalNode.getId().get();
+		if (this._refreshing.has(profileId)) {
+			this._refreshPending.add(profileId);
+			return;
+		}
+		this._refreshing.add(profileId);
+		try {
+			do {
+				this._refreshPending.delete(profileId);
+				try {
+					const data = await this._fetchProfileData(profileSpinalNode);
+					this._profiles.set(profileId, data);
+					const points = data.reduce((sum, el) => sum + (el.children?.length || 0), 0);
+					console.log(`[bindCallback] Profile "${profileSpinalNode.getName?.().get?.() ?? profileId}" updated: ${points} point(s) in ${data.length} interval(s)`);
+					this.emit("changed", { profileId, data });
+				} catch (error) {
+					console.error("[bindCallback] Failed to refresh profile data", error);
+				}
+			} while (this._refreshPending.has(profileId));
+		} finally {
+			this._refreshing.delete(profileId);
+		}
 	}
 
 	private async _waitIfProcessing(): Promise<void> {
@@ -186,24 +227,3 @@ export default class ProfileManager extends EventEmitter {
 }
 
 export { ProfileManager };
-
-// async getIntervalsModel(profilId) {
-//     return utilities
-//         .getProfilIntervals(profilId)
-//         .then((result) => {
-//             const data = result.map(({ monitoring, children }) => {
-//                 return {
-//                     monitoring: monitoring.Monitoring,
-//                     interval: monitoring.IntervalTime,
-//                     children,
-//                 };
-//             });
-
-//             const profilNode = SpinalGraphService.getRealNode(profilId);
-//             return new SpinalMonitorInfoModel(profilNode, data);
-//         })
-//         .catch((err) => {
-//             console.error(err);
-//             return;
-//         });
-// }

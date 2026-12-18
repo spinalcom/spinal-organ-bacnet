@@ -37,10 +37,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GetPm2Instance = void 0;
 exports.bindAllModels = bindAllModels;
+exports.publishOrganFeatures = publishOrganFeatures;
 exports.restartProcessById = restartProcessById;
 exports.loadPtrValue = loadPtrValue;
 exports.decodeBitStringValue = decodeBitStringValue;
-const SpinalDevice_1 = require("../modules/SpinalDevice");
+const SpinalObjectReader_1 = require("../modules/SpinalObjectReader");
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const spinal_connector_service_1 = require("spinal-connector-service");
 const SpinalNetworkUtilities_1 = require("./SpinalNetworkUtilities");
@@ -60,6 +61,16 @@ function bindAllModels(organModel) {
     bindListenerModels(organModel, listenerAlreadyBinded);
     ///////////////// listen allbacnetvalues model to get bacnet values of devices
     bindAllBacnetValues(organModel);
+    // annonce à l'assistant du Studio : lecture en lot (parallèle, modes, battement de cœur) disponible
+    publishOrganFeatures(organModel, SpinalObjectReader_1.OBJECT_READ_FEATURES);
+}
+function publishOrganFeatures(organModel, features) {
+    const value = features.join(",");
+    const model = organModel;
+    if (!model.bacnetFeatures)
+        model.add_attr({ bacnetFeatures: value });
+    else if (model.bacnetFeatures.get() !== value)
+        model.bacnetFeatures.set(value);
 }
 const GetPm2Instance = (organName) => {
     return new Promise((resolve, reject) => {
@@ -73,17 +84,52 @@ const GetPm2Instance = (organName) => {
     });
 };
 exports.GetPm2Instance = GetPm2Instance;
+/** délai avant de retirer une demande terminée du graphe : laisse le temps à l'interface de lire l'état final */
+const FINISHED_VALUE_MODEL_TTL_MS = 60 * 1000;
 function bindAllBacnetValues(organModel) {
+    // Demandes déjà prises en charge par cet organ. Auparavant chaque ajout dans la liste faisait retraiter
+    // TOUTES les demandes : une demande encore en attente était remise en file (automate relu plusieurs fois)
+    // et une demande en cours était passée en erreur puis supprimée alors que sa lecture continuait.
+    const handled = new Set();
     organModel.allBacnetValues.modification_date.bind(() => __awaiter(this, void 0, void 0, function* () {
         const allBacnetValuesList = yield organModel.getBacnetValuesModelFromGraph();
         if (!allBacnetValuesList) {
             console.error("[bindCallback] no bacnet values model found in graph");
             return;
         }
-        for (const spinalBacnetValueModel of allBacnetValuesList) {
+        for (const spinalBacnetValueModel of Array.from(allBacnetValuesList)) {
+            const serverId = spinalBacnetValueModel._server_id;
+            if (handled.has(serverId))
+                continue;
+            handled.add(serverId);
+            watchValueModelCompletion(spinalBacnetValueModel, () => handled.delete(serverId));
             SpinalBacnetValueModelCallback(spinalBacnetValueModel, organModel);
         }
     }), true);
+}
+/** Retire la demande du graphe une fois terminée (succès ou erreur), après FINISHED_VALUE_MODEL_TTL_MS. */
+function watchValueModelCompletion(model, onRemoved) {
+    const isFinal = () => [spinal_model_bacnet_1.BACNET_VALUES_STATE.success, spinal_model_bacnet_1.BACNET_VALUES_STATE.error].includes(model.state.get());
+    let scheduled = false;
+    const schedule = () => {
+        var _a;
+        if (scheduled || !isFinal())
+            return;
+        scheduled = true;
+        model.state.unbind(binding);
+        const timer = setTimeout(() => __awaiter(this, void 0, void 0, function* () {
+            try {
+                yield model.removeFromGraph();
+            }
+            catch (error) {
+                /* déjà retirée (par l'interface) */
+            }
+            onRemoved();
+        }), FINISHED_VALUE_MODEL_TTL_MS);
+        (_a = timer.unref) === null || _a === void 0 ? void 0 : _a.call(timer);
+    };
+    const binding = model.state.bind(schedule, false);
+    schedule();
 }
 function bindListenerModels(organModel, listenerAlreadyBinded) {
     organModel.listener.modification_date.bind(() => __awaiter(this, void 0, void 0, function* () {
@@ -170,7 +216,7 @@ function SpinalBacnetValueModelCallback(spinalBacnetValueModel, organModel) {
             // if (!itsForThisOrgan) return;
             const { context, device } = yield SpinalNetworkUtilities_1.SpinalNetworkUtilities.initSpinalBacnetValueModel(spinalBacnetValueModel);
             if (spinalBacnetValueModel.state.get() === spinal_model_bacnet_1.BACNET_VALUES_STATE.wait)
-                (0, SpinalDevice_1.addToGetAllBacnetValuesQueue)(device.info.get(), device, context, spinalBacnetValueModel);
+                SpinalObjectReader_1.objectReadQueue.add({ device: device.info.get(), node: device, context, model: spinalBacnetValueModel });
             else
                 throw new Error("lost connection with bacnet network");
         }
@@ -194,19 +240,6 @@ function SpinalPilotCallback(spinalPilotModel, organModel) {
     // if (itsForThisOrgan) spinalPilot.addToPilotList(spinalPilotModel);
     SpinalPilot_1.spinalPilot.addToPilotList(spinalPilotModel);
 }
-// async function checkOrgan(spinalOrgan: SpinalDiscoverModel | SpinalListenerModel | SpinalPilotModel | SpinalBacnetValueModel, organId: string): Promise<boolean> {
-// 	try {
-// 		if (!organId) return false;
-// 		// await WaitModelReady();
-// 		let spinalDiscoverModelOrgan: SpinalNode = await spinalOrgan.getOrgan();
-// 		if (spinalDiscoverModelOrgan instanceof SpinalNode) {
-// 			spinalDiscoverModelOrgan = await spinalDiscoverModelOrgan.getElement(true);
-// 		}
-// 		return !!(organId === spinalDiscoverModelOrgan.id?.get());
-// 	} catch (error) {
-// 		return false;
-// 	}
-// }
 function loadPtrValue(ptrModel) {
     return new Promise((resolve) => {
         ptrModel.load((data) => resolve(data));

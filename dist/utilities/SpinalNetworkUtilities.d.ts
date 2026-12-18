@@ -5,6 +5,7 @@ import { SpinalDevice } from "../modules/SpinalDevice";
 import type { TimeSeriesSaveMode } from "../modules/SpinalDevice";
 import { IDataDiscover } from "../Interfaces/IDataDiscover";
 import { IDataBacnetValue } from "../Interfaces/IDataBacnetValue";
+import type { IndicatorPredicate } from "../indicators/indicatorConfiguration";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 declare const bmsTypeNames: readonly [string, string, string, string];
 type BmsNodeType = (typeof bmsTypeNames)[number];
@@ -14,6 +15,8 @@ type InputDataTypes = ({
 } | InputDataDevice | InputDataEndpointGroup | InputDataEndpoint) & {
     [key: string]: any;
 };
+/** contexte des points d'indicateurs quand INDICATORS_CONTEXT_NAME n'est pas renseignée */
+export declare const DEFAULT_INDICATORS_CONTEXT_NAME = ".Bacnet_devices_indicators";
 declare class SpinalNetworkUtilitiesClass {
     private static _instance;
     private _timeSeriesService;
@@ -24,7 +27,7 @@ declare class SpinalNetworkUtilitiesClass {
     getTimeSeriesInstance(): SpinalServiceTimeseries;
     getOrCreateIndicatorsContext(graph: SpinalGraph): Promise<SpinalContext>;
     private _findOrCreateIndicatorsContext;
-    updateCommunicationControlEndpoints(deviceNode: SpinalNode, indicatorContext: SpinalContext, snapshot: DeviceCommunicationIndicatorsSnapshot, recordTimeSeries?: boolean, trigger?: string): Promise<void>;
+    updateCommunicationControlEndpoints(deviceNode: SpinalNode, indicatorContext: SpinalContext, snapshot: DeviceCommunicationIndicatorsSnapshot, recordTimeSeries: boolean, trigger: string | undefined, isEnabled: IndicatorPredicate): Promise<void>;
     private _updateCommunicationControlProfile;
     private _createCommunicationControlEndpoint;
     private _updateCommunicationControlEndpoint;

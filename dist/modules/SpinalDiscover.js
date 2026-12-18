@@ -88,7 +88,12 @@ class SpinalDiscover {
             try {
                 const networkInfo = this.getNetworkInfo();
                 console.log("[_discover] Starting discovery using:", networkInfo.mode);
-                const devices = yield BacnetUtilities_1.default.discoverDevices(networkInfo);
+                // délai proportionnel au nombre de cibles : le service sonde par lots de 8 les adresses muettes
+                // (≈ 2 délais APDU par lot), plus l'attente des I-Am
+                const targets = Array.isArray(networkInfo.ips) ? networkInfo.ips.length : 0;
+                const apduTimeout = Number(networkInfo.apduTimeout) || 3000;
+                const timeoutMs = Math.max(5 * 60000, 60000 + Math.ceil(targets / 8) * apduTimeout * 3);
+                const devices = yield BacnetUtilities_1.default.discoverDevices(networkInfo, { timeoutMs });
                 if (devices.length === 0) {
                     console.log("[_discover] No device found, timeout !");
                     this.discoverModel.changeState(spinal_connector_service_2.STATES.timeout);
@@ -96,29 +101,6 @@ class SpinalDiscover {
                 }
                 this.discoverModel.setTreeDiscovered(devices);
                 this.discoverModel.changeState(spinal_connector_service_2.STATES.discovered);
-                // const queue = await this._getDevicesQueue();
-                // let isFinished = false;
-                // const devices: IDevice[] = [];
-                // while (!isFinished) {
-                // 	const item = queue.dequeue();
-                // 	if (typeof item !== "undefined") {
-                // 		const info = await this._initSpinalDevice(item);
-                // 		if (info) devices.push(info);
-                // 		// if (info) this._addDeviceFound(info);
-                // 	} else {
-                // 		console.log("discovery finished");
-                // 		isFinished = true;
-                // 	}
-                // }
-                // // if no device found, set timeout mode
-                // if (devices.length === 0) {
-                // 	console.log("No device found, timeout !");
-                // 	this.discoverModel.changeState(STATES.timeout);
-                // 	return;
-                // }
-                // this.discoverModel.setTreeDiscovered(devices);
-                // this.discoverModel.changeState(STATES.discovered);
-                // console.log("discovered !", devices.length, "device(s) found");
             }
             catch (error) {
                 console.log("[_discover] No device found, timeout !");
@@ -126,109 +108,6 @@ class SpinalDiscover {
             }
         });
     }
-    // private async _getDevicesQueue(): Promise<SpinalQueue<IDevice>> {
-    // 	const queue: SpinalQueue<IDevice> = new SpinalQueue();
-    // 	const useBroadcast = this.discoverModel.network?.useBroadcast?.get();
-    // 	const deviceDiscovered: { [key: string]: IDevice } = {};
-    // 	return new Promise((resolve, reject) => {
-    // 		let timeoutCleared = false;
-    // 		// Create a single handler for 'iAm' events to avoid multiple listeners and potential memory leaks
-    // 		const iAmHandler = this._createIAmHandler(deviceDiscovered, queue, () => {
-    // 			if (!timeoutCleared) {
-    // 				timeoutCleared = true;
-    // 				clearTimeout(timeOutId);
-    // 			}
-    // 		});
-    // 		const cleanup = () => this.client.removeListener("iAm", iAmHandler);
-    // 		// Register start event BEFORE sending whoIs to avoid race condition
-    // 		queue.once("start", () => {
-    // 			if (!useBroadcast) this._addMissingIpsToQueue(queue, deviceDiscovered);
-    // 			cleanup();
-    // 			resolve(queue);
-    // 		});
-    // 		const timeOutId = setTimeout(() => {
-    // 			if (!useBroadcast) {
-    // 				queue.setQueue([]);
-    // 				return;
-    // 			}
-    // 			cleanup();
-    // 			reject("[TIMEOUT] - Cannot establish connection with BACnet server.");
-    // 		}, this.CONNECTION_TIME_OUT);
-    // 		this.client.on("iAm", iAmHandler);
-    // 		this._sendWhoIsRequests(useBroadcast);
-    // 	});
-    // }
-    // private _createIAmHandler(deviceDiscovered: { [key: string]: IDevice }, queue: SpinalQueue<IDevice>, onFirstDevice: () => void): (device: IDevice) => void {
-    // 	let firstDeviceReceived = false;
-    // 	return (device: IDevice) => {
-    // 		console.log("device found", device);
-    // 		if (!firstDeviceReceived) {
-    // 			firstDeviceReceived = true;
-    // 			onFirstDevice();
-    // 		}
-    // 		const { address, deviceId } = device;
-    // 		const key = `${address}-${deviceId}`;
-    // 		if (!deviceDiscovered[key]) {
-    // 			deviceDiscovered[key] = device;
-    // 			queue.addToQueue(device);
-    // 		}
-    // 	};
-    // }
-    // private _sendWhoIsRequests(useBroadcast: boolean): void {
-    // 	if (useBroadcast) {
-    // 		console.log("discover using broadcast");
-    // 		this.client.whoIs({ dest: { net: "65535", adr: [""] } });
-    // 	} else {
-    // 		console.log("discover using unicast");
-    // 		const ips = this.discoverModel.network?.ips?.get() || [];
-    // 		for (const { address } of ips) {
-    // 			this.client.whoIs({
-    // 				address,
-    // 				dest: { net: "65535", adr: [""] },
-    // 			});
-    // 		}
-    // 	}
-    // }
-    // private _addMissingIpsToQueue(queue: SpinalQueue<IDevice>, deviceDiscovered: { [key: string]: IDevice }): void {
-    // 	// console.log("queue.once unicast");
-    // 	const missingDevices: IDevice[] = [];
-    // 	const ips = this.discoverModel.network?.ips?.get() || [];
-    // 	const ipsFound = Object.values(deviceDiscovered).map((device) => device.address);
-    // 	for (const { address, deviceId } of ips) {
-    // 		const key = `${address}-${deviceId}`;
-    // 		if (!deviceDiscovered[key] && !ipsFound.includes(address)) {
-    // 			missingDevices.push({
-    // 				address,
-    // 				deviceId: deviceId || PropertyIds.MAX_BACNET_PROPERTY_ID,
-    // 			} as IDevice);
-    // 		}
-    // 	}
-    // 	// console.log("ips not found", missingDevices);
-    // 	queue.addToQueue(missingDevices);
-    // }
-    // private _initSpinalDevice(device: IDevice): Promise<IDevice | void> {
-    // 	return new Promise((resolve, reject) => {
-    // 		const spinalDevice = new SpinalDevice(device);
-    // 		spinalDevice.on("initialized", (res) => {
-    // 			const info = res.device;
-    // 			if (!info) return resolve();
-    // 			this.devices.set(info.deviceId, res);
-    // 			resolve(info);
-    // 			// Remove the initialized listener to prevent memory leaks in case of multiple devices
-    // 			spinalDevice.removeAllListeners("initialized");
-    // 		});
-    // 		spinalDevice.on("error", () => {
-    // 			console.log(device.address, "not found");
-    // 			resolve();
-    // 			// Remove the error listener to prevent memory leaks in case of multiple errors
-    // 			spinalDevice.removeAllListeners("error");
-    // 		});
-    // 		spinalDevice.init();
-    // 	});
-    // }
-    // private _addDeviceFound(device: IDevice): void {
-    // 	this.discoverModel.devices.push(device);
-    // }
     _createNodes() {
         return __awaiter(this, void 0, void 0, function* () {
             console.log("[_createNodes] creating nodes in graph...");
@@ -291,11 +170,6 @@ class SpinalDiscover {
             const list = yield discoverModel.getTreeToCreate(url);
             queue.addToQueue(list);
             return queue;
-            // for (let i = 0; i < this.discoverModel.devices.length; i++) {
-            //    const element = this.discoverModel.devices[i];
-            //    queue.addToQueue(element);
-            // }
-            // return queue;
         });
     }
 }

@@ -7,7 +7,7 @@ exports.Profiles = {
         name: "BACnet device indicators",
         relation: "hasControlPoints",
         indicatorProfile: "BACnet device indicators",
-        enabledWhen: "ADD_BACNET_INDICATORS",
+        enabledWhen: "bacnet",
         endpoints: [
             {
                 id: "bacnet_indicator_communication",
@@ -89,7 +89,7 @@ exports.Profiles = {
         name: "BACnet device ping",
         relation: "hasControlPoints",
         indicatorProfile: "BACnet device ping",
-        enabledWhen: "ADD_PING_INDICATORS",
+        enabledWhen: "ping",
         trigger: "icmpPing",
         endpoints: [
             {

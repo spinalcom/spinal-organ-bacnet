@@ -1,7 +1,7 @@
 import { InputDataEndpoint, SpinalBmsEndpoint } from "spinal-model-bmsnetwork";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 import { Profiles } from "./ControlPointProfiles";
-import { isIndicatorEnabled } from "./indicatorConfiguration";
+import type { IndicatorPredicate } from "./indicatorConfiguration";
 import type { CommunicationControlProfileConfig, ControlPointEndpointConfig } from "../Interfaces/IControlPointProfile";
 
 const ENDPOINT_TYPE_ID = "BACnetCommunicationIndicator";
@@ -11,10 +11,11 @@ export type { CommunicationControlProfileConfig, ControlPointEndpointConfig, Sna
 
 export const COMMUNICATION_CONTROL_PROFILES = Object.values(Profiles);
 
-export function getEnabledCommunicationControlProfiles(trigger?: string): CommunicationControlProfileConfig[] {
+/** Profils d'indicateurs actifs pour un automate (`isEnabled` : son réglage par famille). */
+export function getEnabledCommunicationControlProfiles(trigger: string | undefined, isEnabled: IndicatorPredicate): CommunicationControlProfileConfig[] {
 	return COMMUNICATION_CONTROL_PROFILES.filter((profile) => {
 		if (trigger ? profile.trigger !== trigger : Boolean(profile.trigger)) return false;
-		return !profile.enabledWhen || isIndicatorEnabled(profile.enabledWhen);
+		return !profile.enabledWhen || isEnabled(profile.enabledWhen);
 	});
 }
 

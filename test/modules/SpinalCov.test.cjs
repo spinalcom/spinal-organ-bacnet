@@ -8,6 +8,7 @@ function fakeDevice(deviceId) {
 		calls,
 		device: { address: "10.0.0.5", deviceId },
 		scheduleCommunicationControlEndpointUpdate: () => calls.push("update"),
+		isIndicatorEnabled: () => false,
 		getBmsDeviceNode: () => null,
 	};
 }

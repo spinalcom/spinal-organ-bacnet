@@ -70,7 +70,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SpinalDevice = void 0;
 exports.normalizeTimeSeriesSaveMode = normalizeTimeSeriesSaveMode;
-exports.addToGetAllBacnetValuesQueue = addToGetAllBacnetValuesQueue;
+exports.reportValueModelProgress = reportValueModelProgress;
+exports.setModelAttr = setModelAttr;
 const lodash = __importStar(require("lodash"));
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
 const events_1 = require("events");
@@ -79,7 +80,6 @@ const spinal_model_graph_1 = require("spinal-model-graph");
 const GlobalVariables_1 = require("../utilities/GlobalVariables");
 const BacnetUtilities_1 = require("../utilities/BacnetUtilities");
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
-const spinal_connector_service_1 = require("spinal-connector-service");
 const Functions_1 = require("../utilities/Functions");
 const profileManager_1 = __importDefault(require("../utilities/profileManager"));
 const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
@@ -107,31 +107,25 @@ class SpinalDevice extends events_1.EventEmitter {
         this._communicationMetricsLogTimer = null;
         this._communicationControlEndpointSync = Promise.resolve();
         this._communicationControlEndpointSyncTimer = null;
+        /**
+         * Suit le réglage des indicateurs de l'automate (attributs de son listener, modifiés depuis le Studio) :
+         * un changement est appliqué tout de suite si l'automate est supervisé, sans le redémarrer.
+         */
+        this._indicatorState = { bacnet: false, ping: false };
+        this._indicatorBinding = null;
         this.device = device;
         this._listenProfileEvent();
     }
     _listenProfileEvent() {
         const instance = profileManager_1.default.getInstance();
         instance.on("changed", ({ profileId, data }) => {
-            var _a, _b, _c;
+            var _a;
             if (((_a = this._profile) === null || _a === void 0 ? void 0 : _a.getId().get()) !== profileId)
                 return;
-            console.log(`[onCallback] [PROFILE CHANGED] - ${this.Name} will restart for refreshing data...`);
+            // les points supervisés sont mis à jour par SpinalMonitoring (reloadDeviceProfile), sans redémarrer
+            // l'automate ni toucher à l'indicateur « monitored » du graphe
             this._profileData = this._classifyChildrenByInterval(data);
-            // if the device is currently monitored, restart it to update the monitored items with the new profile data
-            if ((_c = (_b = this._listenerModel) === null || _b === void 0 ? void 0 : _b.monitored) === null || _c === void 0 ? void 0 : _c.get())
-                this._restartDevice();
         });
-    }
-    _restartDevice() {
-        if (!this._listenerModel)
-            return;
-        this._listenerModel.monitored.set(false);
-        // restart the device after 1 second to let time to the system to remove old data
-        setTimeout(() => {
-            if (this._listenerModel)
-                this._listenerModel.monitored.set(true);
-        }, 1000);
     }
     /** use this function only if device is not created yet */
     init() {
@@ -153,6 +147,7 @@ class SpinalDevice extends events_1.EventEmitter {
         return __awaiter(this, void 0, void 0, function* () {
             try {
                 this._listenerModel = listenerModel;
+                this._bindIndicatorSettings(listenerModel);
                 const { graph, context, network, organ, bmsDevice, profile } = yield this._getDeviceStructureFromGraph(listenerModel);
                 this._graph = graph;
                 this._context = context;
@@ -163,9 +158,6 @@ class SpinalDevice extends events_1.EventEmitter {
                 if (this._bmsDevice)
                     this.device = this._bmsDevice.info.get(); // set the device info from the graph
                 yield this.initializeControlPoints();
-                // const saveTimeSeries = listenerModel.saveTimeSeries?.get() || false;
-                // this._networkService = new NetworkService(saveTimeSeries);
-                // await this._initNetworkService(graph, context, organ);
                 return true;
             }
             catch (error) {
@@ -182,6 +174,11 @@ class SpinalDevice extends events_1.EventEmitter {
         var _a;
         return (_a = this.device) === null || _a === void 0 ? void 0 : _a.name;
     }
+    /** id du profil lié à l'automate */
+    get ProfileId() {
+        var _a;
+        return (_a = this._profile) === null || _a === void 0 ? void 0 : _a.getId().get();
+    }
     getBmsDeviceNode() {
         return this._bmsDevice;
     }
@@ -192,19 +189,68 @@ class SpinalDevice extends events_1.EventEmitter {
         var _a;
         this._pingMonitor.start((_a = this.device) === null || _a === void 0 ? void 0 : _a.address, () => this.scheduleCommunicationControlEndpointUpdate(0, "icmpPing", true));
     }
+    _bindIndicatorSettings(listenerModel) {
+        var _a, _b, _c, _d, _e;
+        if (((_a = this._indicatorBinding) === null || _a === void 0 ? void 0 : _a.model) === listenerModel)
+            return;
+        if (this._indicatorBinding)
+            (_c = (_b = this._indicatorBinding.model).unbind) === null || _c === void 0 ? void 0 : _c.call(_b, this._indicatorBinding.process);
+        for (const kind of indicatorConfiguration_1.INDICATOR_KINDS)
+            this._indicatorState[kind] = (0, indicatorConfiguration_1.readListenerIndicator)(listenerModel, kind);
+        const process = (_e = (_d = listenerModel).bind) === null || _e === void 0 ? void 0 : _e.call(_d, () => this._onIndicatorSettingsChanged(), false);
+        this._indicatorBinding = { model: listenerModel, process };
+    }
+    _onIndicatorSettingsChanged() {
+        var _a, _b, _c;
+        const monitored = Boolean((_c = (_b = (_a = this._listenerModel) === null || _a === void 0 ? void 0 : _a.monitored) === null || _b === void 0 ? void 0 : _b.get) === null || _c === void 0 ? void 0 : _c.call(_b));
+        for (const kind of indicatorConfiguration_1.INDICATOR_KINDS) {
+            const enabled = this.isIndicatorEnabled(kind);
+            if (enabled === this._indicatorState[kind])
+                continue;
+            this._indicatorState[kind] = enabled;
+            console.log(`[indicators] [${this.Name}] ${kind} indicators ${enabled ? "enabled" : "disabled"}`);
+            if (monitored)
+                this.applyIndicatorState(kind, enabled);
+        }
+    }
+    /** Démarre ou arrête le suivi d'une famille d'indicateurs et crée ses points à l'activation. */
+    applyIndicatorState(kind, enabled) {
+        if (kind === "bacnet") {
+            if (enabled) {
+                this.startCommunicationMetricsLogging();
+                void this.updateCommunicationControlEndpoints(false);
+            }
+            else
+                this.stopCommunicationMetricsLogging();
+            return;
+        }
+        if (enabled) {
+            this.startDevicePingMonitoring();
+            void this.updateCommunicationControlEndpoints(false, "icmpPing");
+        }
+        else
+            this.stopDevicePingMonitoring();
+    }
     initializeControlPoints() {
         return __awaiter(this, void 0, void 0, function* () {
             yield this.updateCommunicationControlEndpoints(false);
             yield this.updateCommunicationControlEndpoints(false, "icmpPing");
         });
     }
+    /** Indicateurs de cette famille activés pour cet automate (réglage de son listener, absent = non). */
+    isIndicatorEnabled(kind) {
+        return (0, indicatorConfiguration_1.readListenerIndicator)(this._listenerModel, kind);
+    }
     startDevicePingMonitoring() {
-        if ((0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)("icmpPing").length === 0)
+        if ((0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)("icmpPing", (kind) => this.isIndicatorEnabled(kind)).length === 0)
             return;
         this._startDevicePing();
     }
+    stopDevicePingMonitoring() {
+        this._pingMonitor.stop();
+    }
     startCommunicationMetricsLogging() {
-        if (!(0, indicatorConfiguration_1.areIndicatorsEnabled)())
+        if (!this.isIndicatorEnabled("bacnet"))
             return;
         if (this._communicationMetricsLogTimer)
             return;
@@ -225,13 +271,14 @@ class SpinalDevice extends events_1.EventEmitter {
         return __awaiter(this, arguments, void 0, function* (recordTimeSeries = true, trigger) {
             // A disabled profile is deliberately left untouched in the graph. This also
             // avoids creating the indicators context when no profile is enabled.
-            if ((0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)(trigger).length === 0)
+            const isEnabled = (kind) => this.isIndicatorEnabled(kind);
+            if ((0, communicationControlEndpoints_1.getEnabledCommunicationControlProfiles)(trigger, isEnabled).length === 0)
                 return;
             const update = this._communicationControlEndpointSync.then(() => __awaiter(this, void 0, void 0, function* () {
                 if (!this._graph || !this._bmsDevice)
                     throw new Error("BMS device node or graph is not initialized");
                 const indicatorContext = yield SpinalNetworkUtilities_1.SpinalNetworkUtilities.getOrCreateIndicatorsContext(this._graph);
-                yield SpinalNetworkUtilities_1.SpinalNetworkUtilities.updateCommunicationControlEndpoints(this._bmsDevice, indicatorContext, this.getCommunicationIndicators(), recordTimeSeries, trigger);
+                yield SpinalNetworkUtilities_1.SpinalNetworkUtilities.updateCommunicationControlEndpoints(this._bmsDevice, indicatorContext, this.getCommunicationIndicators(), recordTimeSeries, trigger, isEnabled);
             }));
             this._communicationControlEndpointSync = update.catch((error) => {
                 console.error(`[updateCommunicationControlEndpoints] [${this.Name}] - Failed to synchronize communication indicators:`, error);
@@ -251,11 +298,6 @@ class SpinalDevice extends events_1.EventEmitter {
     _logCommunicationMetrics() {
         // console.log("[_logCommunicationMetrics] ", { device: this.Name, indicators: this.getCommunicationIndicators() });
     }
-    // public getNetworkService() {
-    //    const saveTimeSeries = this._listenerModel.saveTimeSeries?.get() || false;
-    //    this._networkService.useTimeseries = saveTimeSeries;
-    //    return this._networkService;
-    // }
     getListenerModel() {
         return this._listenerModel;
     }
@@ -297,9 +339,6 @@ class SpinalDevice extends events_1.EventEmitter {
     pushToCovList(children = []) {
         if (!Array.isArray(children))
             children = [children];
-        // const networkService = this.getNetworkService();
-        // const covData: ICovData = { spinalModel: this._listenerModel, spinalDevice: this, children, network: this._network };
-        // const covData: ICovData = { spinalDevice: this };
         if (children.length === 0)
             return this.covData;
         console.log("[pushToCovList] Childrens' number ", children.length, " has been added to COV ", this.Name);
@@ -327,35 +366,50 @@ class SpinalDevice extends events_1.EventEmitter {
             return deviceNode;
         });
     }
-    /** create device item list in graph */
-    createDeviceItemList(context, deviceNode, spinalBacnetValueModel) {
-        return __awaiter(this, void 0, void 0, function* () {
+    /**
+     * Lit les objets de l'automate et crée les points dans le graphe.
+     * Renvoie true en cas de succès. Avec `markErrorOnFailure: false` (une nouvelle tentative est prévue),
+     * l'échec n'est pas publié dans le modèle.
+     */
+    createDeviceItemList(context_1, deviceNode_1, spinalBacnetValueModel_1) {
+        return __awaiter(this, arguments, void 0, function* (context, deviceNode, spinalBacnetValueModel, options = {}) {
             var _a;
             const deviceName = (_a = this.device) === null || _a === void 0 ? void 0 : _a.name;
+            const { markErrorOnFailure = true } = options;
             try {
-                console.log(`[createDeviceItemList] - [${deviceName}] - getting object list`);
-                const objectListDetails = yield this.fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName);
+                console.log(`[createDeviceItemList] - [${deviceName}] - getting object list${options.useFragment ? " (item by item)" : ""}`);
+                const objectListDetails = yield this.fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName, options);
                 console.log(`[createDeviceItemList] - [${deviceName}] - ${objectListDetails.length} object(s) retrieved`);
                 const listes = this._groupAndFormatItems(objectListDetails);
+                reportValueModelProgress(spinalBacnetValueModel, "graph", 0);
                 spinalBacnetValueModel.changeState(spinal_model_bacnet_1.BACNET_VALUES_STATE.progress);
                 // create items in graph
                 console.log(`[createDeviceItemList] - [${deviceName}] - creating items in graph`);
                 yield this._createEndpointGroupWithChildren(context, deviceNode, listes, spinalBacnetValueModel);
+                if (options.beforeSuccess) {
+                    reportValueModelProgress(spinalBacnetValueModel, "profile", null);
+                    yield options.beforeSuccess();
+                }
                 yield spinalBacnetValueModel.changeState(spinal_model_bacnet_1.BACNET_VALUES_STATE.success);
+                return true;
             }
             catch (error) {
                 console.error(`[createDeviceItemList] [${deviceName}] - items creation failed due to "${error.message}"`);
-                yield spinalBacnetValueModel.changeState(spinal_model_bacnet_1.BACNET_VALUES_STATE.error);
-                return;
+                if (markErrorOnFailure)
+                    yield spinalBacnetValueModel.changeState(spinal_model_bacnet_1.BACNET_VALUES_STATE.error);
+                return false;
             }
         });
     }
-    fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName) {
-        return __awaiter(this, void 0, void 0, function* () {
+    fetchAllBacnetObjectList(spinalBacnetValueModel_1, deviceName_1) {
+        return __awaiter(this, arguments, void 0, function* (spinalBacnetValueModel, deviceName, options = {}) {
             let sensors = this._getSensors(spinalBacnetValueModel);
-            // FRAGMENTATION is used when bacnet device has a loop object
-            let useFragment = true; // TODO: remove this line when useFragment is implemented in the UI
-            return this._getObjectListDetails(sensors, useFragment);
+            // Lecture d'Object_List en une fois (ReadPropertyMultiple / ReadProperty) ; le service bascule de lui-même
+            // sur la lecture élément par élément si l'automate refuse (pas de segmentation, liste trop longue, timeout).
+            // Auparavant la lecture fragmentée était forcée pour tous les automates : beaucoup plus lente, et sans fin
+            // sur les automates qui ne signalent pas la fin de liste par une erreur. Elle reste utilisée pour la relance.
+            const useFragment = !!options.useFragment;
+            return this._getObjectListDetails(sensors, useFragment, (stage, percent) => reportValueModelProgress(spinalBacnetValueModel, stage, percent), options.timeoutMs);
         });
     }
     /** Check and create endpoints if they do not exist */
@@ -374,6 +428,18 @@ class SpinalDevice extends events_1.EventEmitter {
                     console.log(`[checkAndCreateEndpointsIfNotExist] [${deviceName}] - context or bmsDevice is not initialized, cannot create endpoints`);
                     return [];
                 }
+                // déjà dans le graphe : pas de relecture BACnet (avant, chaque démarrage relisait le détail de
+                // tous les points du profil, automate par automate, avant de lancer la supervision)
+                if (!this._refreshExistingEndpoints()) {
+                    const existing = yield SpinalNetworkUtilities_1.SpinalNetworkUtilities._getAllEndpointsInGraph(this._bmsDevice);
+                    const total = endpointsToCreate.length;
+                    endpointsToCreate = endpointsToCreate.filter((el) => !existing[`${el.type}_${el.instance}`]);
+                    if (endpointsToCreate.length === 0) {
+                        console.log(`[checkAndCreateEndpointsIfNotExist] [${deviceName}] - all ${total} endpoints already exist`);
+                        return [];
+                    }
+                    console.log(`[checkAndCreateEndpointsIfNotExist] [${deviceName}] - ${endpointsToCreate.length} / ${total} endpoints to create`);
+                }
                 const childrenGroups = yield this.formatAndGroupEndpoints(deviceName, endpointsToCreate);
                 if (Object.keys(childrenGroups).length === 0) {
                     console.error(`[checkAndCreateEndpointsIfNotExist] [${deviceName}] - no endpoints found, device might not respond`);
@@ -388,6 +454,11 @@ class SpinalDevice extends events_1.EventEmitter {
                 return [];
             }
         });
+    }
+    /** REFRESH_ENDPOINTS_ON_START=true : ancien comportement, relit aussi les points existants (noms, unités…) */
+    _refreshExistingEndpoints() {
+        const refresh = process.env.REFRESH_ENDPOINTS_ON_START || "";
+        return refresh === "true" || refresh === "1";
     }
     _skipInitialization() {
         const skip = process.env.SKIP_ENDPOINTS_INITIALIZATION || "";
@@ -445,7 +516,7 @@ class SpinalDevice extends events_1.EventEmitter {
     }
     _readMonitoredValues(children) {
         return __awaiter(this, void 0, void 0, function* () {
-            if (!(0, indicatorConfiguration_1.areIndicatorsEnabled)())
+            if (!this.isIndicatorEnabled("bacnet"))
                 return BacnetUtilities_1.BacnetUtilities._getChildrenNewValue(this.device, children);
             let outcome;
             try {
@@ -548,11 +619,17 @@ class SpinalDevice extends events_1.EventEmitter {
         return GlobalVariables_1.SENSOR_TYPES;
     }
     _getObjectListDetails(sensors_1) {
-        return __awaiter(this, arguments, void 0, function* (sensors, useFragment = false) {
+        return __awaiter(this, arguments, void 0, function* (sensors, useFragment = false, onProgress, timeoutMs) {
             if (!this.device)
                 throw new Error("Device is not defined");
-            const objectLists = yield BacnetUtilities_1.BacnetUtilities._getDeviceObjectList(this.device, sensors, useFragment);
-            const objectListDetails = yield BacnetUtilities_1.BacnetUtilities._getObjectDetail(this.device, objectLists.map((el) => el.value));
+            const toPercent = (progress) => (progress.total ? Math.floor((100 * (progress.done || 0)) / progress.total) : null);
+            onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectList", null);
+            const objectLists = yield BacnetUtilities_1.BacnetUtilities._getDeviceObjectList(this.device, sensors, useFragment, {
+                timeoutMs,
+                onProgress: (progress) => progress.stage === "objectList" && (onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectList", toPercent(progress))),
+            });
+            onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectDetail", 0);
+            const objectListDetails = yield BacnetUtilities_1.BacnetUtilities._getObjectDetail(this.device, objectLists.map((el) => el.value), { timeoutMs, onProgress: (progress) => progress.stage === "objectDetail" && (onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectDetail", toPercent(progress))) });
             return objectListDetails;
         });
     }
@@ -600,22 +677,29 @@ class SpinalDevice extends events_1.EventEmitter {
     }
 }
 exports.SpinalDevice = SpinalDevice;
-/////////////////////////////////////////////////////////////////
-//  create a queue to get all bacnet values of a device and create items in graph,
-// this is to avoid multiple calls at the same time which can cause performance issues and bacnet timeouts
-/////////////////////////////////////////////////////////////////
-const allBacnetValueQueue = new spinal_connector_service_1.SpinalQueue();
-allBacnetValueQueue.on("start", () => __awaiter(void 0, void 0, void 0, function* () {
-    while (!allBacnetValueQueue.isEmpty()) {
-        const queueItem = allBacnetValueQueue.dequeue();
-        if (!queueItem)
-            continue;
-        const { device, node, context, spinalBacnetValueModel } = queueItem;
-        let spinalDevice = new SpinalDevice(device);
-        yield spinalDevice.createDeviceItemList(context, node, spinalBacnetValueModel);
+/**
+ * Publie l'étape et l'avancement (0-100, ou -1 si inconnu) dans le SpinalBacnetValueModel.
+ * L'attribut `stage` n'existe pas dans spinal-model-bacnet : il est ajouté à la volée (ignoré par les
+ * anciennes interfaces). Écritures limitées aux changements pour ne pas saturer le Hub.
+ */
+function reportValueModelProgress(model, stage, percent) {
+    try {
+        const value = percent === null ? -1 : Math.max(0, Math.min(100, percent));
+        setModelAttr(model, "stage", stage);
+        if (model.progress && model.progress.get() !== value)
+            model.progress.set(value);
     }
-}));
-function addToGetAllBacnetValuesQueue(device, node, context, spinalBacnetValueModel) {
-    allBacnetValueQueue.addToQueue({ device, node, context, spinalBacnetValueModel });
+    catch (error) {
+        /* information d'interface uniquement */
+    }
+}
+/** Crée ou met à jour un attribut simple d'un modèle (attributs ajoutés par l'organ, absents du type d'origine). */
+function setModelAttr(model, key, value) {
+    if (!model)
+        return;
+    if (!model[key])
+        model.add_attr({ [key]: value });
+    else if (model[key].get() !== value)
+        model[key].set(value);
 }
 //# sourceMappingURL=SpinalDevice.js.map

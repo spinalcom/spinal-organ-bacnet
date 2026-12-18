@@ -18,14 +18,12 @@ const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"
 const GlobalVariables_1 = require("../utilities/GlobalVariables");
 const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
 const events_1 = __importDefault(require("events"));
-const indicatorConfiguration_1 = require("../indicators/indicatorConfiguration");
 class SpinalCov extends events_1.default {
     constructor() {
         super();
         this.itemToWatchQueue = new spinal_connector_service_1.SpinalQueue(10000); // 5s delay before start item treatment, no auto start
         this.itemsToStopQueue = new spinal_connector_service_1.SpinalQueue();
         // private forkedProcess: ChildProcess | null = null; // process handling COV subscriptions
-        this._lastCovNotification = null;
         this.itemMonitored = new Map();
         this._subscriptionOwnerByKey = new Map();
         this._listenEvents(); // start listening to messages from cov process
@@ -44,9 +42,6 @@ class SpinalCov extends events_1.default {
         if (!this._instance)
             this._instance = new SpinalCov();
         return this._instance;
-    }
-    updateLastCovNotificationTime() {
-        this._lastCovNotification = Date.now();
     }
     startCovProcessing() {
         const itemsToWatch = this.itemToWatchQueue.toArray();
@@ -67,6 +62,31 @@ class SpinalCov extends events_1.default {
         setTimeout(() => {
             this.startCovProcessing();
         }, 4000);
+    }
+    /**
+     * Abonnements COV d'un automate après un changement de profil : désabonne seulement les points retirés,
+     * abonne seulement les points ajoutés, et garde la liste complète pour le routage des notifications.
+     */
+    updateDeviceSubscriptions(spinalDevice, previous, next) {
+        var _a, _b;
+        const keyOf = (child) => `${child.type}:${child.instance}`;
+        const before = new Set(previous.map(keyOf));
+        const after = new Set(next.map(keyOf));
+        const removed = previous.filter((child) => !after.has(keyOf(child)));
+        const added = next.filter((child) => !before.has(keyOf(child)));
+        if (removed.length)
+            void this.processToDataTreatment([{ spinalDevice, children: removed }], GlobalVariables_1.COV_EVENTS_NAMES.unsubscribe);
+        if (added.length)
+            void this.processToDataTreatment([{ spinalDevice, children: added }], GlobalVariables_1.COV_EVENTS_NAMES.subscribe);
+        const ip = (_a = spinalDevice === null || spinalDevice === void 0 ? void 0 : spinalDevice.device) === null || _a === void 0 ? void 0 : _a.address;
+        if (ip) {
+            const monitoredKey = this._getMonitoredKey(ip, (_b = spinalDevice === null || spinalDevice === void 0 ? void 0 : spinalDevice.device) === null || _b === void 0 ? void 0 : _b.deviceId);
+            if (next.length)
+                this.itemMonitored.set(monitoredKey, { spinalDevice, children: [...next] });
+            else
+                this.itemMonitored.delete(monitoredKey);
+        }
+        return { added, removed };
     }
     addToCovQueue(data) {
         return __awaiter(this, void 0, void 0, function* () {
@@ -104,12 +124,12 @@ class SpinalCov extends events_1.default {
                 }
                 for (const child of children) {
                     const key = this._getSubscriptionKey(ip, child);
-                    if ((0, indicatorConfiguration_1.areIndicatorsEnabled)()) {
-                        this._subscriptionOwnerByKey.set(key, spinalDevice);
+                    // propriétaire toujours connu : les indicateurs peuvent être activés plus tard sur cet automate
+                    this._subscriptionOwnerByKey.set(key, spinalDevice);
+                    if (spinalDevice.isIndicatorEnabled("bacnet"))
                         spinalDevice.indicators.trackCovSubscription(key);
-                    }
                 }
-                if ((0, indicatorConfiguration_1.areIndicatorsEnabled)())
+                if (spinalDevice.isIndicatorEnabled("bacnet"))
                     devicesToRefresh.add(spinalDevice);
                 formatted.push(...this.formatChildren(ip, children));
             }
@@ -119,54 +139,9 @@ class SpinalCov extends events_1.default {
             // sendEvent({ eventName, data: formatted });
         });
     }
-    _checkCovStatus() {
-        setInterval(() => {
-            if (this.itemMonitored.size === 0)
-                return; // no subscription, skip check
-            const sinceNow = this._lastCovNotification ? Date.now() - this._lastCovNotification : -1;
-            const alertTime = 60 * 1000; // 1 minute without COV notification;
-            const tooLong = sinceNow > alertTime; // more than 1 minute
-            if (tooLong) {
-                console.log(`[setIntervalCallback] [COV] - No COV notification received for more than ${alertTime / 1000}s , restarting all subscriptions`);
-                this.restartAllCovSubscriptions();
-            }
-        }, 60 * 1000);
-    }
     formatChildren(ip, children) {
         return children.map((child) => ({ ip, object: { instance: child.instance, type: child.type } }));
     }
-    /*
-    private createForkedProcess(): ChildProcess {
-
-        const path = require.resolve("./cov");
-        const forked = fork(path);
-
-        forked.on("message", async (result: { key: string, eventName: string, error?: Error, data: any }) => {
-            switch (result.eventName) {
-                case COV_EVENTS_NAMES.subscribed:
-                    console.log("[COV] - Subscribed to", result.key);
-                    break;
-                case COV_EVENTS_NAMES.error:
-                    BacnetUtilities.incrementState("failed");
-                    console.error(`[COV] - Failed  due to", "${result.error?.message}"`);
-                    // forked.kill();
-                    break;
-                case COV_EVENTS_NAMES.changed:
-                    this.updateLastCovNotificationTime();
-                    await this._updateDeviceValue(result.data.address, result.data.request);
-                    break;
-
-            }
-
-        });
-
-        forked.on("error", (err: Error) => { });
-
-        forked.on("exit", (code: number) => { });
-
-        return forked;
-    }
-    */
     _getMonitoredKey(ip, deviceId) {
         return `${ip}|${deviceId !== null && deviceId !== void 0 ? deviceId : ""}`;
     }
@@ -189,7 +164,7 @@ class SpinalCov extends events_1.default {
             const value = BacnetUtilities_1.default._getObjValue(currentValue.value); // extract value
             const object = request.monitoredObjectId;
             const { spinalDevice } = monitoredData;
-            if ((0, indicatorConfiguration_1.areIndicatorsEnabled)())
+            if (spinalDevice.isIndicatorEnabled("bacnet"))
                 spinalDevice.indicators.recordSuccessfulExchange();
             spinalDevice.scheduleCommunicationControlEndpointUpdate();
             const children = [{ id: object.instance, currentValue: value, type: object.type }]; // format children to update
@@ -216,8 +191,6 @@ class SpinalCov extends events_1.default {
             this._recordCovSubscriptionEvent(data, GlobalVariables_1.COV_EVENTS_NAMES.unsubscribed);
         }));
         this.on(GlobalVariables_1.COV_EVENTS_NAMES.changed, (_a) => __awaiter(this, [_a], void 0, function* ({ data }) {
-            // console.log("[COV] - Change event received from", data?.address);
-            // SpinalCov.getInstance().updateLastCovNotificationTime();
             yield SpinalCov.getInstance()._updateDeviceValue(data.address, data.request);
         }));
     }
@@ -228,14 +201,12 @@ class SpinalCov extends events_1.default {
         const key = data === null || data === void 0 ? void 0 : data.key;
         if (!key)
             return;
-        if (!(0, indicatorConfiguration_1.areIndicatorsEnabled)()) {
+        const spinalDevice = this._subscriptionOwnerByKey.get(key);
+        if (!spinalDevice || !spinalDevice.isIndicatorEnabled("bacnet")) {
             if (eventName === GlobalVariables_1.COV_EVENTS_NAMES.unsubscribed)
                 this._subscriptionOwnerByKey.delete(key);
             return;
         }
-        const spinalDevice = this._subscriptionOwnerByKey.get(key);
-        if (!spinalDevice)
-            return;
         const operation = data.operation || (eventName === GlobalVariables_1.COV_EVENTS_NAMES.unsubscribed ? "unsubscribe" : eventName === GlobalVariables_1.COV_EVENTS_NAMES.renewalStart ? "renewal" : "subscribe");
         if (eventName === GlobalVariables_1.COV_EVENTS_NAMES.renewalStart) {
             spinalDevice.indicators.startCovRenewal(key);

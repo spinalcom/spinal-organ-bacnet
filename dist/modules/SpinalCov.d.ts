@@ -1,4 +1,4 @@
-import { ICovData } from "../Interfaces";
+import { ICovData, IObjectId } from "../Interfaces";
 import { COV_EVENTS_NAMES } from "../utilities/GlobalVariables";
 import EventEmitter from "events";
 export type EventPayload = {
@@ -16,19 +16,24 @@ declare class SpinalCov extends EventEmitter {
     private static _instance;
     private itemToWatchQueue;
     private itemsToStopQueue;
-    private _lastCovNotification;
     private itemMonitored;
     private _subscriptionOwnerByKey;
     private constructor();
     static getInstance(): SpinalCov;
-    updateLastCovNotificationTime(): void;
     startCovProcessing(): void;
     stopAllCovSubscriptions(): ICovData[];
     restartAllCovSubscriptions(): void;
+    /**
+     * Abonnements COV d'un automate après un changement de profil : désabonne seulement les points retirés,
+     * abonne seulement les points ajoutés, et garde la liste complète pour le routage des notifications.
+     */
+    updateDeviceSubscriptions(spinalDevice: ICovData["spinalDevice"], previous: IObjectId[], next: IObjectId[]): {
+        added: IObjectId[];
+        removed: IObjectId[];
+    };
     addToCovQueue(data: ICovData | ICovData[]): Promise<void>;
     addToStopCovQueue(data: ICovData | ICovData[]): void;
     processToDataTreatment(list: ICovData[], eventName: (typeof COV_EVENTS_NAMES)[keyof typeof COV_EVENTS_NAMES]): Promise<void>;
-    private _checkCovStatus;
     private formatChildren;
     private _getMonitoredKey;
     _updateDeviceValue(address: string, request: any): Promise<boolean[]>;

@@ -1,5 +1,99 @@
 # Changelog
 
+## Non publié
+
+### Indicateurs activés automate par automate, depuis le Studio
+- Chaque automate a son propre réglage : indicateurs de communication BACnet (`communicationIndicators`) et ping réseau (`pingIndicators`), deux attributs de son modèle de supervision (listener) dans le Hub. On les règle dans l'onglet Supervision de l'assistant BACnet. Attribut absent = désactivé.
+- Les variables `ADD_BACNET_INDICATORS`, `ADD_INDICATORS` et `ADD_PING_INDICATORS` ne sont plus lues : elles peuvent être retirées du `.env`.
+- Un changement est appliqué à chaud au seul automate concerné s'il est supervisé : mesures de communication ou pings démarrés ou arrêtés, points d'indicateurs créés à l'activation. Sinon le réglage est retenu pour le prochain démarrage de sa supervision. Désactiver laisse les points d'indicateurs dans le graphe ; ils ne sont plus mis à jour.
+- Le ping d'un automate s'arrête quand sa supervision est arrêtée et reprend à son redémarrage. Avant, il continuait après l'arrêt et ne reprenait pas pour un automate démarré après l'organ.
+- `INDICATORS_CONTEXT_NAME` devient facultative : par défaut `.Bacnet_devices_indicators`.
+- L'organ annonce la capacité `deviceIndicators` dans `bacnetFeatures`.
+- Tests : réglage lu sur le listener (variables d'environnement ignorées), application à chaud au seul automate concerné, réglage retenu pour un automate arrêté. 50 tests sur 50.
+
+### Plus de délai dépassé sur une requête encore en cours
+- Une requête annoncée « en file » par le service n'est plus abandonnée faute de nouvelles : l'attente est bornée par le service (`BACNET_SERVICE_QUEUE_TIMEOUT_MS`). Utile aussi avec un service plus ancien, qui n'envoie rien pendant l'attente.
+- Le délai global de l'organ n'est plus qu'un filet de sécurité, en deux temps. Pendant l'attente en file : la plus longue limite d'attente du service (`BACNET_SERVICE_BULK_QUEUE_TIMEOUT_MS`, 1 h, ou `BACNET_SERVICE_QUEUE_TIMEOUT_MS`), plus une marge. Dès que le service annonce le démarrage : `BACNET_SERVICE_MAX_RUN_MS` (2 h), plus une marge ; l'attente en file n'est plus comptée. Ces trois variables sont à garder égales à celles du service. Le service répond lui-même à l'échéance, repoussée tant que la requête progresse. Une requête muette reste abandonnée après `BACNET_SERVICE_STALL_TIMEOUT_MS` (60 s).
+
+### Démarrage plus rapide
+- Au démarrage (et à chaque changement de profil), seuls les points absents du graphe sont lus sur l'automate. Avant, l'organ relisait le détail BACnet (nom, unité, valeur…) de tous les points du profil, un automate après l'autre, et la supervision attendait la fin pour démarrer. Avec des points déjà créés, le démarrage ne lit plus que le graphe.
+- `REFRESH_ENDPOINTS_ON_START=true` rétablit l'ancien comportement (relecture des noms et unités des points existants). Dans l'assistant, « Récupérer les variables » fait cette mise à jour à la demande.
+- Création des points manquants sur plusieurs automates à la fois : `ENDPOINT_CREATION_CONCURRENCY` (3 par défaut). Le service garde une seule lecture lourde par automate.
+- La supervision démarre tout de suite et chaque automate est lu dès que ses propres points sont prêts. Avant, elle attendait la création des points de tous les automates : un seul automate lent ou hors ligne retardait tous les autres. Ses abonnements COV partent aussi après la création de ses points, pour que la première notification (valeur initiale) trouve son point dans le graphe. Un automate arrêté ou relancé pendant la création n'est pas abonné deux fois.
+- Tests : automate lu dès que ses points sont prêts, automate arrêté pendant la création. 50 tests sur 50.
+
+### Nettoyage
+- `src/modules/cov.ts` supprimé (entièrement commenté, jamais importé), ainsi que le contrôle COV « aucune notification depuis 1 min → réabonnement de tout » de `SpinalCov` qui n'était jamais appelé.
+- Environ 275 lignes de code commenté retirées (`SpinalDiscover`, `SpinalMonitoring`, `SpinalNetworkUtilities`, `Functions`, `profileManager`, `config`…).
+- `BacnetUtilities` : client IPC, réponses du service et adresse MS/TP (`BacnetSadr`) typés (25 → 15 `any`, les restants décrivent les données brutes du service).
+- `.env copy` n'est plus suivi par git (le fichier reste sur le disque) ; `.gitignore` exclut tous les `.env*` sauf `.envs/index.js`. Ce fichier est présent dans l'historique de `origin/master` : changer les identifiants qu'il contient.
+- Rappel : les journaux `console.log` sont désactivés par défaut ; `DEBUG_LOGS=true` les réactive.
+
+### Changement de profil sans redémarrage des automates
+- Une modification de profil (fréquence d'un point, action groupée du Studio, mise à jour du profil automatique) ne redémarre plus les automates qui l'utilisent. L'organ ne passe plus `monitored` à faux puis à vrai dans le graphe : un arrêt de l'organ pendant ce délai ne laisse plus un automate non supervisé.
+- Le profil est appliqué à chaud : les intervalles de l'automate sont remplacés (un intervalle retiré du profil n'est plus lu) et seuls les points COV ajoutés ou retirés sont abonnés ou désabonnés, au lieu de tout désabonner puis réabonner.
+- Les modifications rapprochées d'un même profil sont regroupées : une seule relecture du profil après 3 s sans nouvelle modification. `BACNET_PROFILE_CHANGE_DELAY_MS` règle ce délai (ms, 3000 par défaut, 0 = immédiat). Une modification reçue pendant la relecture en relance une.
+- Le journal n'affiche plus le contenu complet du profil à chaque changement, seulement le nombre de points et d'intervalles.
+
+### Supervision : plus d'automate perdu pendant une lecture
+- À la fin de chaque cycle de lecture, la liste des automates de l'intervalle était remplacée par celle du début du cycle : un automate ajouté à cet intervalle pendant la lecture n'était plus jamais lu jusqu'au redémarrage de l'organ, et un automate arrêté pendant la lecture y revenait. La liste est maintenant réordonnée (réussis d'abord, échecs ensuite) sans perdre les ajouts ni réintroduire les retraits.
+- Un intervalle remis en file pendant sa propre lecture n'est plus lu deux fois en parallèle : il est replanifié à la fin de la lecture en cours.
+- Tests : `test/modules/SpinalMonitoring.test.cjs` (planificateur, application d'un profil, COV différentiel, regroupement des modifications).
+
+### Profils automatiques sans famille
+- Un profil créé automatiquement par l'organ n'a plus de fréquence par famille : ses intervalles valent `{"inputs":0,"outputs":0,"values":0,"others":0}`. Tous les objets de l'automate sont dans le profil (liaison BIM), mais aucun n'est supervisé tant qu'on ne le choisit pas dans le Studio (réglage point par point, `intervalOverride`). Les objets découverts plus tard ne sont pas supervisés non plus.
+- Les profils automatiques déjà créés gardent les intervalles enregistrés dans leur `info.autoIntervals`.
+- Pour rétablir des fréquences par famille : `BACNET_AUTO_PROFILE_INTERVALS={"inputs":60000,"outputs":60000,"values":300000,"others":0}` (ancien défaut).
+
+### Profil automatique partagé
+- Un profil automatique créé pour un automate (`info.sourceDevice`) peut être lié à d'autres automates depuis le Studio. L'organ ne le met plus à jour d'après ces autres automates : il est traité comme un profil manuel, sinon les objets que seul l'automate d'origine possède seraient retirés de la supervision.
+
+### Profil automatique : COV et réglage point par point
+- Les intervalles « COV » sont pris en charge. Le nœud d'intervalle a `IntervalTime = "COV"`, et l'objet est supervisé par abonnement COV via `SpinalMonitoring`. Avant ce correctif, un intervalle COV était pris pour « non supervisé » lors des mises à jour du profil.
+- Un objet réglé point par point dans le Studio (`info.intervalOverride` : `"COV"`, `"0"` ou des ms) garde ce réglage lors des mises à jour automatiques. Les autres objets suivent l'intervalle de leur famille.
+
+### Profil automatique (`SpinalAutoProfile`)
+- Après chaque lecture d'objets réussie ou ignorée (révision inchangée, etc.), l'organ crée le profil de l'automate s'il n'en a pas. Il le crée à partir des endpoints, sous le contexte `deviceProfileContext`, avec la structure du plugin « device profile ». Il le lie ensuite à l'automate avec `LinkBmsDeviceService.linkProfilToBmsDevice`, comme « Link to profile » : la liaison BIM est donc conservée. Si ce service échoue, l'organ pose seulement la relation `hasBacnetProfile`.
+- Un profil automatique (`info.autoProfile`) déjà lié est mis à jour :
+  - les nouveaux objets sont ajoutés, et l'automate est relié de nouveau au profil pour lier les nouveaux points ;
+  - les noms sont mis à jour ;
+  - chaque objet est placé dans l'intervalle de sa famille (`info.autoIntervals`) ;
+  - les objets disparus passent en « Not Monitored » avec `info.absent = true`, mais restent dans le profil pour garder les liens BIM.
+- La date de modification du profil est mise à jour, donc la supervision en cours prend la modification en compte.
+- Un profil lié à la main n'est jamais modifié.
+- Nouvelle étape `profile` publiée pendant cette mise à jour. Un échec est journalisé et ne fait pas échouer la lecture.
+- `BACNET_AUTO_PROFILE=false` désactive la fonction.
+- `BACNET_AUTO_PROFILE_INTERVALS` change les intervalles par défaut, en JSON, ms, 0 = non supervisé. Par défaut : aucune famille supervisée (voir « Profils automatiques sans famille »).
+- Fonctionnalité annoncée à l'assistant : `bacnetFeatures` contient `autoProfile`.
+
+### Lecture des objets en lot (`SpinalObjectReader`)
+- La file série (un automate à la fois) est remplacée par une file parallèle : `BACNET_OBJECT_READ_CONCURRENCY` automates à la fois (4 par défaut). Les automates MS/TP derrière un même routeur (même IP, SADR renseigné) sont lus un par un.
+- Un automate en échec est relancé une fois, en fin de file, en lecture élément par élément avec un délai de 30 min. L'erreur n'est publiée qu'après cette relance (étape `retry` entre-temps).
+- **Modes** (attribut `mode` de la demande) :
+  - `force` : toujours relire. C'est le défaut, et le comportement des anciennes interfaces.
+  - `missing` : lire uniquement les automates sans point.
+  - `changed` : lire si l'automate n'a pas de point, ou si sa `Database_Revision` (propriété 155) a changé.
+- Un automate ignoré passe en `success`, avec l'étape `skipped` et `skipReason` (`hasPoints`, `unchanged` ou `noRevision`). Après une lecture, `info.databaseRevision` et `info.objectsReadAt` sont mémorisés sur le nœud de l'automate.
+- Étape `queued` à la prise en charge, et battement de cœur (`heartbeat`, toutes les 30 s) sur les demandes en attente ou en cours.
+- L'organ annonce `bacnetFeatures = "objectReadQueue,readModes,heartbeat"` dans son modèle : l'assistant sait ainsi qu'il peut déposer un lot entier.
+
+- Retrait de l'assistant `spinal-bacnet-toolkit` : suppression de `SpinalToolkitBridge`, de la dépendance optionnelle et des variables `BACNET_TOOLKIT_*`. Le panneau Studio « Assistant d'intégration BACnet » passe désormais uniquement par les modèles du Hub.
+- Au démarrage, l'organ retire l'attribut `bacnetAssistant` qu'avaient publié les versions précédentes.
+
+### Correction : « Lire les objets » qui tournait à l'infini
+- La lecture d'Object_List n'est plus forcée en mode fragmenté (`useFragment = true`, laissé en TODO). La liste est lue en une fois, et le service bascule de lui-même sur la lecture élément par élément si l'automate refuse. Voir aussi le correctif de `spinal-bacnet-service`.
+- `bindAllBacnetValues` retraitait toutes les demandes à chaque ajout dans la liste. Une demande en attente était remise en file (automate relu plusieurs fois). Une demande en cours passait en erreur puis était supprimée pendant que sa lecture continuait. Chaque demande n'est désormais prise en charge qu'une fois, et elle est retirée du graphe 60 s après sa fin.
+- L'étape (`stage` : `objectList`, `objectDetail`, `graph`) et l'avancement sont publiés dans le `SpinalBacnetValueModel`.
+
+### Communication avec spinal-bacnet-service
+- Délai par méthode, transmis au service : 15 min pour les lectures d'inventaire, 2 min pour les lectures de supervision, 30 s pour une écriture, 15 s pour un ping. Le délai de découverte est proportionnel au nombre de cibles.
+- Surveillance d'activité : sans progression ni battement de cœur du service pendant 60 s (`BACNET_SERVICE_STALL_TIMEOUT_MS`), la requête est abandonnée et annulée côté service.
+- Coupure du service : les requêtes en cours échouent aussitôt (au lieu d'attendre 5 min). Les lectures sans effet de bord sont renvoyées une fois après la reconnexion (30 s maximum).
+- Poignée de main au démarrage et à chaque reconnexion. Un service ancien (protocole 1) est signalé dans les journaux et reste utilisable avec le délai fixe historique de 5 min.
+- Les options `onProgress` et `timeoutMs` sont ajoutées à `_getDeviceObjectList`, `_getObjectDetail` et `discoverDevices`. `getServiceInfo()` et `getServiceHealth()` sont ajoutés.
+- Nécessite `spinal-bacnet-service` avec le protocole 2 pour l'échéance, la progression et l'annulation. La copie de `node_modules` était en 1.2.0.
+- Nouveau test `test/modules/bacnetServiceCommunication.test.cjs` contre un vrai processus de service et des automates simulés. 22 tests sur 22.
+
 ## 3.6.0 — 2026-12-15
 
 ### Corrections

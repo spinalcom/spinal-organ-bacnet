@@ -5,7 +5,18 @@ import { IDevice, IObjectId } from "../Interfaces";
 import { IProfileData } from "../utilities/profileManager";
 import { DeviceCommunicationIndicators } from "../indicators/DeviceCommunicationIndicators";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
+import { IndicatorKind } from "../indicators/indicatorConfiguration";
 export type TimeSeriesSaveMode = boolean | "onChange";
+export interface ObjectReadOptions {
+    /** lecture d'Object_List élément par élément (relance après échec) */
+    useFragment?: boolean;
+    /** durée maximale des requêtes au service (ms) */
+    timeoutMs?: number;
+    /** false : l'échec n'est pas publié (une nouvelle tentative suit) */
+    markErrorOnFailure?: boolean;
+    /** appelé une fois les points créés, avant de passer la demande en succès (profil automatique) */
+    beforeSuccess?: () => Promise<void>;
+}
 export declare function normalizeTimeSeriesSaveMode(value: unknown): TimeSeriesSaveMode;
 export declare class SpinalDevice extends EventEmitter {
     readonly indicators: DeviceCommunicationIndicators;
@@ -26,17 +37,31 @@ export declare class SpinalDevice extends EventEmitter {
     private _communicationControlEndpointSyncTimer;
     constructor(device?: IDevice);
     private _listenProfileEvent;
-    private _restartDevice;
     /** use this function only if device is not created yet */
     init(): Promise<boolean>;
     initExistingDevice(listenerModel: SpinalListenerModel): Promise<boolean>;
     get Id(): string | number;
     get Name(): string;
+    /** id du profil lié à l'automate */
+    get ProfileId(): string | undefined;
     getBmsDeviceNode(): SpinalNode<any>;
     getCommunicationIndicators(): DeviceCommunicationIndicatorsSnapshot;
     private _startDevicePing;
+    /**
+     * Suit le réglage des indicateurs de l'automate (attributs de son listener, modifiés depuis le Studio) :
+     * un changement est appliqué tout de suite si l'automate est supervisé, sans le redémarrer.
+     */
+    private _indicatorState;
+    private _indicatorBinding;
+    private _bindIndicatorSettings;
+    private _onIndicatorSettingsChanged;
+    /** Démarre ou arrête le suivi d'une famille d'indicateurs et crée ses points à l'activation. */
+    applyIndicatorState(kind: IndicatorKind, enabled: boolean): void;
     initializeControlPoints(): Promise<void>;
+    /** Indicateurs de cette famille activés pour cet automate (réglage de son listener, absent = non). */
+    isIndicatorEnabled(kind: IndicatorKind): boolean;
     startDevicePingMonitoring(): void;
+    stopDevicePingMonitoring(): void;
     startCommunicationMetricsLogging(): void;
     stopCommunicationMetricsLogging(): void;
     updateCommunicationControlEndpoints(recordTimeSeries?: boolean, trigger?: string): Promise<void>;
@@ -52,11 +77,17 @@ export declare class SpinalDevice extends EventEmitter {
     /** clear covList */
     clearCovList(): void;
     createDeviceNodeInGraph(graph: SpinalGraph, context: SpinalContext, network: SpinalNode, deviceNode?: SpinalNode): Promise<SpinalNode>;
-    /** create device item list in graph */
-    createDeviceItemList(context: SpinalContext, deviceNode: SpinalNode, spinalBacnetValueModel: SpinalBacnetValueModel): Promise<void>;
+    /**
+     * Lit les objets de l'automate et crée les points dans le graphe.
+     * Renvoie true en cas de succès. Avec `markErrorOnFailure: false` (une nouvelle tentative est prévue),
+     * l'échec n'est pas publié dans le modèle.
+     */
+    createDeviceItemList(context: SpinalContext, deviceNode: SpinalNode, spinalBacnetValueModel: SpinalBacnetValueModel, options?: ObjectReadOptions): Promise<boolean>;
     private fetchAllBacnetObjectList;
     /** Check and create endpoints if they do not exist */
     checkAndCreateEndpointsIfNotExist(endpointsToCreate: IObjectId[]): Promise<SpinalNode[]>;
+    /** REFRESH_ENDPOINTS_ON_START=true : ancien comportement, relit aussi les points existants (noms, unités…) */
+    private _refreshExistingEndpoints;
     private _skipInitialization;
     private generateNetworkEndpoints;
     private formatAndGroupEndpoints;
@@ -75,4 +106,13 @@ export declare class SpinalDevice extends EventEmitter {
     private _getDeviceStructureFromGraph;
     private _classifyChildrenByInterval;
 }
-export declare function addToGetAllBacnetValuesQueue(device: IDevice, node: SpinalNode, context: SpinalContext, spinalBacnetValueModel: SpinalBacnetValueModel): void;
+/** étape d'une demande « lire les objets », publiée dans le modèle pour l'interface */
+export type ValueModelStage = "queued" | "revision" | "objectList" | "objectDetail" | "graph" | "profile" | "retry" | "skipped";
+/**
+ * Publie l'étape et l'avancement (0-100, ou -1 si inconnu) dans le SpinalBacnetValueModel.
+ * L'attribut `stage` n'existe pas dans spinal-model-bacnet : il est ajouté à la volée (ignoré par les
+ * anciennes interfaces). Écritures limitées aux changements pour ne pas saturer le Hub.
+ */
+export declare function reportValueModelProgress(model: SpinalBacnetValueModel, stage: ValueModelStage, percent: number | null): void;
+/** Crée ou met à jour un attribut simple d'un modèle (attributs ajoutés par l'organ, absents du type d'origine). */
+export declare function setModelAttr(model: any, key: string, value: string | number | boolean): void;

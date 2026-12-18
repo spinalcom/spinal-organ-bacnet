@@ -8,6 +8,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var _a;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProfileManager = void 0;
 const spinal_env_viewer_plugin_network_tree_service_1 = require("spinal-env-viewer-plugin-network-tree-service");
@@ -19,6 +20,10 @@ class ProfileManager extends EventEmitter {
     constructor() {
         super();
         this._isProcessingQueue = false;
+        this._boundProfiles = new Set();
+        this._changeTimers = new Map();
+        this._refreshing = new Set();
+        this._refreshPending = new Set();
         this._profiles = new Map();
     }
     static getInstance() {
@@ -49,19 +54,53 @@ class ProfileManager extends EventEmitter {
         });
     }
     _bindProfileNode(profileSpinalNode) {
-        profileSpinalNode.info.directModificationDate.bind(() => __awaiter(this, void 0, void 0, function* () {
+        const profileId = profileSpinalNode.getId().get();
+        if (this._boundProfiles.has(profileId))
+            return;
+        this._boundProfiles.add(profileId);
+        profileSpinalNode.info.directModificationDate.bind(() => this.scheduleRefresh(profileSpinalNode), false);
+    }
+    /** relit le profil après un délai de calme : les modifications rapprochées sont regroupées */
+    scheduleRefresh(profileSpinalNode) {
+        const profileId = profileSpinalNode.getId().get();
+        const previous = this._changeTimers.get(profileId);
+        if (previous)
+            clearTimeout(previous);
+        const timer = setTimeout(() => {
+            this._changeTimers.delete(profileId);
+            void this.refreshProfile(profileSpinalNode);
+        }, ProfileManager.changeDelayMs);
+        this._changeTimers.set(profileId, timer);
+    }
+    /** relit le profil et émet « changed » ; une modification arrivée pendant la relecture en relance une */
+    refreshProfile(profileSpinalNode) {
+        return __awaiter(this, void 0, void 0, function* () {
+            var _a, _b, _c, _d;
+            const profileId = profileSpinalNode.getId().get();
+            if (this._refreshing.has(profileId)) {
+                this._refreshPending.add(profileId);
+                return;
+            }
+            this._refreshing.add(profileId);
             try {
-                console.log("[bindCallback] Profil has been updated");
-                const profileId = profileSpinalNode.getId().get();
-                const data = yield this._fetchProfileData(profileSpinalNode);
-                this._profiles.set(profileId, data);
-                console.log("[bindCallback] data => ", data);
-                this.emit("changed", { profileId, data });
+                do {
+                    this._refreshPending.delete(profileId);
+                    try {
+                        const data = yield this._fetchProfileData(profileSpinalNode);
+                        this._profiles.set(profileId, data);
+                        const points = data.reduce((sum, el) => { var _a; return sum + (((_a = el.children) === null || _a === void 0 ? void 0 : _a.length) || 0); }, 0);
+                        console.log(`[bindCallback] Profile "${(_d = (_c = (_a = profileSpinalNode.getName) === null || _a === void 0 ? void 0 : (_b = _a.call(profileSpinalNode)).get) === null || _c === void 0 ? void 0 : _c.call(_b)) !== null && _d !== void 0 ? _d : profileId}" updated: ${points} point(s) in ${data.length} interval(s)`);
+                        this.emit("changed", { profileId, data });
+                    }
+                    catch (error) {
+                        console.error("[bindCallback] Failed to refresh profile data", error);
+                    }
+                } while (this._refreshPending.has(profileId));
             }
-            catch (error) {
-                console.error("[bindCallback] Failed to refresh profile data", error);
+            finally {
+                this._refreshing.delete(profileId);
             }
-        }), false);
+        });
     }
     _waitIfProcessing() {
         return __awaiter(this, void 0, void 0, function* () {
@@ -168,25 +207,12 @@ class ProfileManager extends EventEmitter {
         return bacnetEnum_1.BacnetEnum.ObjectTypes[objectName]; // convert type to bacnet object type enum
     }
 }
-exports.default = ProfileManager;
 exports.ProfileManager = ProfileManager;
-// async getIntervalsModel(profilId) {
-//     return utilities
-//         .getProfilIntervals(profilId)
-//         .then((result) => {
-//             const data = result.map(({ monitoring, children }) => {
-//                 return {
-//                     monitoring: monitoring.Monitoring,
-//                     interval: monitoring.IntervalTime,
-//                     children,
-//                 };
-//             });
-//             const profilNode = SpinalGraphService.getRealNode(profilId);
-//             return new SpinalMonitorInfoModel(profilNode, data);
-//         })
-//         .catch((err) => {
-//             console.error(err);
-//             return;
-//         });
-// }
+/**
+ * Délai de regroupement des modifications d'un profil (ms). Plusieurs écritures rapprochées (réglages
+ * successifs depuis le Studio, action groupée en plusieurs étapes) ne déclenchent qu'une relecture
+ * et un seul « changed ». BACNET_PROFILE_CHANGE_DELAY_MS, 3000 par défaut.
+ */
+ProfileManager.changeDelayMs = Math.max(0, Number((_a = process.env.BACNET_PROFILE_CHANGE_DELAY_MS) !== null && _a !== void 0 ? _a : 3000) || 0);
+exports.default = ProfileManager;
 //# sourceMappingURL=profileManager.js.map

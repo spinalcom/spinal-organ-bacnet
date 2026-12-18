@@ -9,3 +9,7 @@ src/old
 .env
 .envs/*.env
 vpn
+# fichiers d'environnement locaux (identifiants) : jamais dans git
+.env*
+!.envs/
+!.envs/index.js

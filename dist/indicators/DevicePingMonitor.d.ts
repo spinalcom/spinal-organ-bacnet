@@ -12,6 +12,8 @@ export declare class DevicePingMonitor {
     private _onUpdate;
     private _snapshot;
     start(address: string | undefined, onUpdate: () => void): void;
+    /** Arrête les pings (indicateurs ping désactivés) ; un nouvel appel à start() les relance. */
+    stop(): void;
     fetchCurrentIndicators(): DevicePingSnapshot;
     private _check;
 }
