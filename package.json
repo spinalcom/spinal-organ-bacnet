@@ -38,7 +38,7 @@
     "typescript": "^5.1.6"
   },
   "spinalDependencies": {
-    "spinal-lib-organ-monitoring": "spinal-lib-organ-monitoring",
+    "spinal-lib-organ-monitoring": "spinal-lib-organ-monitoring#9dbdc7858f1c4c508bf521e2820cdc5f1e68b6c1",
     "spinal-model-bacnet": "spinal-model-bacnet",
     "spinal-model-bmsnetwork": "spinal-model-bmsnetwork@bacnet",
     "spinal-env-viewer-plugin-network-tree-service": "spinal-env-viewer-plugin-network-tree-service",
