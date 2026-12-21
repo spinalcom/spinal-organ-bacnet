@@ -411,7 +411,7 @@ export class SpinalDevice extends EventEmitter {
 		const endpointToCreateFormatted = endpointsToCreate.map((el) => ({ type: el.type, instance: el.instance }));
 		const objectListDetails = await BacnetUtilities._getObjectDetail(this.device, endpointToCreateFormatted);
 
-		const childrenGroups = lodash.groupBy(lodash.flattenDeep(objectListDetails), function (item: any) {
+		const childrenGroups = lodash.groupBy(lodash.flattenDeep(objectListDetails as any[]), function (item: any) {
 			return item.type;
 		});
 		return childrenGroups;
