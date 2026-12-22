@@ -46,7 +46,7 @@
     "spinal-env-viewer-plugin-documentation-service": "spinal-env-viewer-plugin-documentation-service",
     "spinal-bacnet-service": "spinal-bacnet-service",
     "spinal-core-connectorjs": "spinal-core-connectorjs#a3ff78bd306f2786cacb10383009367ac5543bb8",
-    "spinal-model-timeseries": "spinal-model-timeseries#faa5211a15177cf1ec3068badb51fe3333a3c3f9"
+    "spinal-model-timeseries": "spinal-model-timeseries#c2ad9301a653bedfd792996ddf21b37b2678453a"
   },
   "engines": {
     "node": ">=20.19"
