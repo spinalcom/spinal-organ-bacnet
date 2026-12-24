@@ -42,10 +42,11 @@
     "spinal-model-bacnet": "spinal-model-bacnet",
     "spinal-model-bmsnetwork": "spinal-model-bmsnetwork@bacnet",
     "spinal-env-viewer-plugin-network-tree-service": "spinal-env-viewer-plugin-network-tree-service",
-    "spinal-env-viewer-graph-service": "Spinal-Graph-Service",
+    "spinal-env-viewer-graph-service": "Spinal-Graph-Service#alpha",
+    "spinal-model-graph": "spinal-model-graph#alpha",
     "spinal-env-viewer-plugin-documentation-service": "spinal-env-viewer-plugin-documentation-service",
     "spinal-bacnet-service": "spinal-bacnet-service",
-    "spinal-core-connectorjs": "spinal-core-connectorjs#a3ff78bd306f2786cacb10383009367ac5543bb8",
+    "spinal-core-connectorjs": "spinal-core-connectorjs#alpha",
     "spinal-model-timeseries": "spinal-model-timeseries#c2ad9301a653bedfd792996ddf21b37b2678453a"
   },
   "engines": {

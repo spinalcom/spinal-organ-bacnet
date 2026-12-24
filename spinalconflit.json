@@ -9,7 +9,7 @@
     }
   },
   "spinal-core-connectorjs": {
-    "forceCommit": "a3ff78bd306f2786cacb10383009367ac5543bb8",
+    "forceCommit": "alpha",
     "found": {}
   },
   "spinal-model-timeseries": {
@@ -18,6 +18,14 @@
   },
   "spinal-lib-organ-monitoring": {
     "forceCommit": "9dbdc7858f1c4c508bf521e2820cdc5f1e68b6c1",
+    "found": {}
+  },
+  "spinal-model-graph": {
+    "forceCommit": "alpha",
+    "found": {}
+  },
+  "spinal-env-viewer-graph-service": {
+    "forceCommit": "alpha",
     "found": {}
   }
 }
