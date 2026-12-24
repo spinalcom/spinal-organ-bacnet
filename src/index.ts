@@ -39,6 +39,7 @@ import { launchBacnetService, SERVICE_NAME } from "spinal-bacnet-service";
 import { clearOrgan } from "./utilities/clearOrgan";
 
 import { isReadOnly } from "./utilities/readOnly";
+import { pollFactor } from "./utilities/pollFactor";
 import { getConfig } from "./config";
 
 configureLogging();
@@ -49,6 +50,7 @@ configureLogging();
 const { protocol, host, port, userId, password, path, name } = getConfig()?.spinalConnector;
 
 if (isReadOnly()) console.log("[read-only] BACNET_READ_ONLY is set: this organ never writes to a device, command requests are refused");
+if (pollFactor() !== 1) console.log(`[poll-factor] BACNET_POLL_FACTOR is set: every polling interval is multiplied by ${pollFactor()}`);
 
 const url = `${protocol}://${userId}:${password}@${host}:${port}/`;
 const connect = spinalCore.connect(url);

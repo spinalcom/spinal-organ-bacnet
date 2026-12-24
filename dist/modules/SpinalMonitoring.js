@@ -33,6 +33,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.spinalMonitoring = void 0;
+const pollFactor_1 = require("../utilities/pollFactor");
 const priority_queue_1 = require("@datastructures-js/priority-queue");
 const SpinalCov_1 = require("./SpinalCov");
 const spinal_connector_service_1 = require("spinal-connector-service");
@@ -309,7 +310,7 @@ class SpinalMonitoring {
         if (!values.some((item) => item.id === id))
             values.push({ id });
         this.intervalTimesMap.set(interval, values);
-        this._addToPriorityQueue(interval, Date.now() + interval);
+        this._addToPriorityQueue(interval, Date.now() + interval * (0, pollFactor_1.pollFactor)());
     }
     _addToPriorityQueue(interval, priority) {
         const priorities = this.priorityQueue.toArray().map((el) => el.element);
@@ -368,7 +369,7 @@ class SpinalMonitoring {
                 }
             }
             this.intervalTimesMap.set(interval, [...successful, ...failed]);
-            const new_priority = Date.now() + interval;
+            const new_priority = Date.now() + interval * (0, pollFactor_1.pollFactor)();
             this._addToPriorityQueue(interval, new_priority);
             // this.intervalTimesMap.set(new_priority, deviceToUpdate);
         });

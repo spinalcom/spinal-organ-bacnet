@@ -61,3 +61,12 @@ test("not read-only: the client is left as it is", () => {
 	});
 	assert.match(r.stdout, /MARK false none/);
 });
+
+test("BACNET_POLL_FACTOR: a number of at least 1, else 1", () => {
+	const { pollFactor } = require("../../dist/utilities/pollFactor.js");
+	assert.equal(pollFactor({}), 1);
+	assert.equal(pollFactor({ BACNET_POLL_FACTOR: "3" }), 3);
+	assert.equal(pollFactor({ BACNET_POLL_FACTOR: " 2.5 " }), 2.5);
+	assert.equal(pollFactor({ BACNET_POLL_FACTOR: "0.2" }), 1);
+	assert.equal(pollFactor({ BACNET_POLL_FACTOR: "abc" }), 1);
+});

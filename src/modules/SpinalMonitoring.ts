@@ -23,6 +23,7 @@
  */
 
 import { SpinalListenerModel } from "spinal-model-bacnet";
+import { pollFactor } from "../utilities/pollFactor";
 import { MinPriorityQueue } from "@datastructures-js/priority-queue";
 import { BindProcess } from "spinal-core-connectorjs_type";
 import { SpinalDevice } from "./SpinalDevice";
@@ -336,7 +337,7 @@ class SpinalMonitoring {
 		const values = this.intervalTimesMap.get(interval) || [];
 		if (!values.some((item: { id: string | number }) => item.id === id)) values.push({ id });
 		this.intervalTimesMap.set(interval, values);
-		this._addToPriorityQueue(interval, Date.now() + interval);
+		this._addToPriorityQueue(interval, Date.now() + interval * pollFactor());
 	}
 
 	private _addToPriorityQueue(interval: number, priority: number): void {
@@ -399,7 +400,7 @@ class SpinalMonitoring {
 
 		this.intervalTimesMap.set(interval, [...successful, ...failed]);
 
-		const new_priority = Date.now() + interval;
+		const new_priority = Date.now() + interval * pollFactor();
 		this._addToPriorityQueue(interval, new_priority);
 		// this.intervalTimesMap.set(new_priority, deviceToUpdate);
 	}
