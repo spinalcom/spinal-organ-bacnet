@@ -28,6 +28,7 @@ import "./utilities/readOnlyGuard";
 
 import { configureLogging } from "./utilities/debugLog";
 import { FileSystem, spinalCore } from "spinal-core-connectorjs_type";
+import { graphReady } from "spinal-model-graph";
 import { BACNET_ORGAN_TYPE, SpinalOrganConfigModel } from "spinal-model-bacnet";
 import { SpinalConnectorService } from "spinal-connector-service";
 import { GetPm2Instance, bindAllModels, restartProcessById } from "./utilities/Functions";
@@ -64,8 +65,10 @@ const organInfo = {
 
 const spinalConnectorService = SpinalConnectorService.getInstance();
 
-spinalConnectorService
-	.initialize(connect, organInfo)
+// what the hub keeps (a hub converted to graph-native nodes, or not) is known before anything is loaded or made
+graphReady(connect)
+	.catch((e) => console.error("graphReady:", e?.message || e))
+	.then(() => spinalConnectorService.initialize(connect, organInfo))
 	.then(async ({ alreadyExists, node: organModel }) => {
 		await organModel.initializeModelsList(); // initialize the list of models in the organ
 

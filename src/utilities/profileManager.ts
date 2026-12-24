@@ -59,7 +59,13 @@ export default class ProfileManager extends EventEmitter {
 	}
 
 	private _bindProfileNode(profileSpinalNode: SpinalNode): void {
+		// a node of a converted hub (graph-native) may call this bind once when the rest of the node arrives, with the
+		// date unchanged: only a new date means the profile changed (else every device of the profile would restart)
+		let lastDate = profileSpinalNode.info.directModificationDate?.get();
 		profileSpinalNode.info.directModificationDate.bind(async () => {
+			const date = profileSpinalNode.info.directModificationDate?.get();
+			if (date === lastDate) return;
+			lastDate = date;
 			try {
 				console.log("[bindCallback] Profil has been updated");
 				const profileId = profileSpinalNode.getId().get();

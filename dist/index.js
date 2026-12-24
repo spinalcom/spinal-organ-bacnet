@@ -74,6 +74,7 @@ require("json5/lib/register");
 require("./utilities/readOnlyGuard");
 const debugLog_1 = require("./utilities/debugLog");
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
+const spinal_model_graph_1 = require("spinal-model-graph");
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const spinal_connector_service_1 = require("spinal-connector-service");
 const Functions_1 = require("./utilities/Functions");
@@ -102,8 +103,10 @@ const organInfo = {
     model: new spinal_model_bacnet_1.SpinalOrganConfigModel(name, spinal_model_bacnet_1.BACNET_ORGAN_TYPE),
 };
 const spinalConnectorService = spinal_connector_service_1.SpinalConnectorService.getInstance();
-spinalConnectorService
-    .initialize(connect, organInfo)
+// what the hub keeps (a hub converted to graph-native nodes, or not) is known before anything is loaded or made
+(0, spinal_model_graph_1.graphReady)(connect)
+    .catch((e) => console.error("graphReady:", (e === null || e === void 0 ? void 0 : e.message) || e))
+    .then(() => spinalConnectorService.initialize(connect, organInfo))
     .then((_a) => __awaiter(void 0, [_a], void 0, function* ({ alreadyExists, node: organModel }) {
     var _b, _c, _d, _e;
     yield organModel.initializeModelsList(); // initialize the list of models in the organ
