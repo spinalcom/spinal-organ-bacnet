@@ -34,8 +34,6 @@ import { spinalPilot } from "../modules/SpinalPilot";
 
 import pm2 from "pm2";
 
-const Q = require("q");
-
 export function bindAllModels(organModel: SpinalOrganConfigModel) {
 	const listenerAlreadyBinded = new Set<number>();
 	const discoverAlreadyBinded = new Set<number>();

@@ -48,7 +48,6 @@ const SpinalDiscover_1 = require("../modules/SpinalDiscover");
 const SpinalMonitoring_1 = require("../modules/SpinalMonitoring");
 const SpinalPilot_1 = require("../modules/SpinalPilot");
 const pm2_1 = __importDefault(require("pm2"));
-const Q = require("q");
 function bindAllModels(organModel) {
     const listenerAlreadyBinded = new Set();
     const discoverAlreadyBinded = new Set();
