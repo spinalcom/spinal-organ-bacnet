@@ -80,11 +80,14 @@ const nodePath = __importStar(require("path"));
 const BacnetUtilities_1 = __importDefault(require("./utilities/BacnetUtilities"));
 const spinal_bacnet_service_1 = require("spinal-bacnet-service");
 const clearOrgan_1 = require("./utilities/clearOrgan");
+const readOnly_1 = require("./utilities/readOnly");
 const config_1 = require("./config");
 (0, debugLog_1.configureLogging)();
 // const { protocol, host, port, userId, password, path, name } = config.spinalConnector;
 //// Load environment variables for the organ configuration
 const { protocol, host, port, userId, password, path, name } = (_a = (0, config_1.getConfig)()) === null || _a === void 0 ? void 0 : _a.spinalConnector;
+if ((0, readOnly_1.isReadOnly)())
+    console.log("[read-only] BACNET_READ_ONLY is set: this organ never writes to a device, command requests are refused");
 const url = `${protocol}://${userId}:${password}@${host}:${port}/`;
 const connect = spinal_core_connectorjs_type_1.spinalCore.connect(url);
 const organInfo = {

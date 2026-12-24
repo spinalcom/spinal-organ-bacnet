@@ -29,6 +29,7 @@ import { EventPayload, SpinalCov } from "../modules/SpinalCov";
 import { v4 as uuid } from "uuid";
 import ipc from "node-ipc";
 import { SERVICE_NAME, COV_EVENT_NAME, MESSAGE_EVENT_NAME, RESPONSE_EVENT_NAME, BACNET_COV_EVENT_NAME, CLIENT_RESET_EVENT } from "spinal-bacnet-service";
+import { isReadOnly, READ_ONLY_MESSAGE } from "./readOnly";
 import type { BacnetReadOutcome } from "../Interfaces/IDeviceCommunicationIndicators";
 
 class BacnetUtilitiesClass {
@@ -243,6 +244,8 @@ class BacnetUtilitiesClass {
 	}
 
 	public sendPilotRequest(request: any): Promise<any> {
+		// the only call that writes to a device
+		if (isReadOnly()) return Promise.reject(new Error(READ_ONLY_MESSAGE));
 		return this._sendDataToBacnetServer("writeProperty", [request]);
 	}
 

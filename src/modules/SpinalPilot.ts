@@ -26,6 +26,7 @@ import { SpinalQueue, PILOT_STATES } from "spinal-connector-service";
 import { IRequest, SpinalPilotModel } from "spinal-model-bacnet";
 
 import BacnetUtilities from "../utilities/BacnetUtilities";
+import { isReadOnly, READ_ONLY_MESSAGE } from "../utilities/readOnly";
 
 // the write priority is optional and not declared in IRequest
 interface IPilotRequest extends IRequest {
@@ -89,6 +90,9 @@ class SpinalPilot {
 		}
 
 		try {
+			// a read-only organ (BACNET_READ_ONLY) sends nothing: the request ends as failed
+			if (isReadOnly()) throw new Error(READ_ONLY_MESSAGE);
+
 			pilot.changeState(PILOT_STATES.processing);
 			const requests = pilot.requests.get() as IPilotRequest[];
 			if (!Array.isArray(requests) || requests.length === 0) {

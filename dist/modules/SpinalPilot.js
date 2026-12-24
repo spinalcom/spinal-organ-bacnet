@@ -38,6 +38,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.spinalPilot = void 0;
 const spinal_connector_service_1 = require("spinal-connector-service");
 const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"));
+const readOnly_1 = require("../utilities/readOnly");
 class SpinalPilot {
     constructor() {
         this.queue = new spinal_connector_service_1.SpinalQueue();
@@ -90,6 +91,9 @@ class SpinalPilot {
                 return;
             }
             try {
+                // a read-only organ (BACNET_READ_ONLY) sends nothing: the request ends as failed
+                if ((0, readOnly_1.isReadOnly)())
+                    throw new Error(readOnly_1.READ_ONLY_MESSAGE);
                 pilot.changeState(spinal_connector_service_1.PILOT_STATES.processing);
                 const requests = pilot.requests.get();
                 if (!Array.isArray(requests) || requests.length === 0) {

@@ -42,6 +42,7 @@ const SpinalCov_1 = require("../modules/SpinalCov");
 const uuid_1 = require("uuid");
 const node_ipc_1 = __importDefault(require("node-ipc"));
 const spinal_bacnet_service_1 = require("spinal-bacnet-service");
+const readOnly_1 = require("./readOnly");
 class BacnetUtilitiesClass {
     constructor() {
         this._client = null;
@@ -241,6 +242,9 @@ class BacnetUtilitiesClass {
         });
     }
     sendPilotRequest(request) {
+        // the only call that writes to a device
+        if ((0, readOnly_1.isReadOnly)())
+            return Promise.reject(new Error(readOnly_1.READ_ONLY_MESSAGE));
         return this._sendDataToBacnetServer("writeProperty", [request]);
     }
     /////////////////////////////////////////////////////////

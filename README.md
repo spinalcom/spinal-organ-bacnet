@@ -45,6 +45,7 @@ Optional variables:
 -   `ADD_PING_INDICATORS`: `1`/`true` to enable ICMP ping, its controlpoints, and history (disabled by default)
 -   `INDICATORS_CONTEXT_NAME`: graph context name used for communication indicator and ping controlpoints (required to initialize controlpoints)
 -   `DEVICE_PING_INTERVAL_SECONDS`: interval between ICMP pings for each discovered device in seconds (default: `60`)
+-   `BACNET_READ_ONLY`: `1`/`true` so that this organ never writes to a device: command requests are refused and marked failed (for a copy of a project that reads the real building; disabled by default)
 -   `DEBUG_LOGS`: `1`/`true` to enable informational and debug logs from the organ (disabled by default; errors remain visible)
 
 Example:

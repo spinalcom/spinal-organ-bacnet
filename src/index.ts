@@ -36,6 +36,7 @@ import BacnetUtilities from "./utilities/BacnetUtilities";
 import { launchBacnetService, SERVICE_NAME } from "spinal-bacnet-service";
 import { clearOrgan } from "./utilities/clearOrgan";
 
+import { isReadOnly } from "./utilities/readOnly";
 import { getConfig } from "./config";
 
 configureLogging();
@@ -44,6 +45,8 @@ configureLogging();
 
 //// Load environment variables for the organ configuration
 const { protocol, host, port, userId, password, path, name } = getConfig()?.spinalConnector;
+
+if (isReadOnly()) console.log("[read-only] BACNET_READ_ONLY is set: this organ never writes to a device, command requests are refused");
 
 const url = `${protocol}://${userId}:${password}@${host}:${port}/`;
 const connect = spinalCore.connect(url);
