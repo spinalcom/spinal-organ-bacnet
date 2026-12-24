@@ -70,6 +70,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 var _a;
 Object.defineProperty(exports, "__esModule", { value: true });
 require("json5/lib/register");
+// first: with BACNET_READ_ONLY, the BACnet client refuses what changes a device, before anything loads it
+require("./utilities/readOnlyGuard");
 const debugLog_1 = require("./utilities/debugLog");
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");

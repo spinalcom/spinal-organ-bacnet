@@ -23,6 +23,8 @@
  */
 
 require("json5/lib/register");
+// first: with BACNET_READ_ONLY, the BACnet client refuses what changes a device, before anything loads it
+import "./utilities/readOnlyGuard";
 
 import { configureLogging } from "./utilities/debugLog";
 import { FileSystem, spinalCore } from "spinal-core-connectorjs_type";
