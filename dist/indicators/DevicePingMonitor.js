@@ -40,6 +40,7 @@ class DevicePingMonitor {
     constructor() {
         this._timer = null;
         this._isChecking = false;
+        this._run = 0; // change à chaque arrêt : le résultat d'un ping lancé avant est ignoré
         this._host = null;
         this._onUpdate = null;
         this._snapshot = {
@@ -63,11 +64,13 @@ class DevicePingMonitor {
         this._timer = setInterval(() => void this._check(), intervalMs);
         this._timer.unref();
     }
-    /** Arrête les pings (indicateurs ping désactivés) ; un nouvel appel à start() les relance. */
+    /** Arrête les pings (supervision arrêtée ou indicateurs ping désactivés) ; un nouvel appel à start() les relance. */
     stop() {
         if (this._timer)
             clearInterval(this._timer);
         this._timer = null;
+        this._run++;
+        this._isChecking = false;
         this._snapshot = { pingStatus: "unknown", pingLastCheckAt: null, pingResponseTimeMs: null };
     }
     fetchCurrentIndicators() {
@@ -79,8 +82,11 @@ class DevicePingMonitor {
             if (!this._host || this._isChecking)
                 return;
             this._isChecking = true;
+            const run = this._run;
             try {
                 const result = yield BacnetUtilities_1.default.pingDevice(this._host);
+                if (run !== this._run)
+                    return;
                 this._snapshot = {
                     pingStatus: result.reachable ? "online" : "offline",
                     pingLastCheckAt: Date.now(),
@@ -89,6 +95,8 @@ class DevicePingMonitor {
                 (0, debugLog_1.debugLog)(`[DevicePingMonitor] ${this._host} is ${this._snapshot.pingStatus}; response time: ${(_a = this._snapshot.pingResponseTimeMs) !== null && _a !== void 0 ? _a : "n/a"}ms`);
             }
             catch (error) {
+                if (run !== this._run)
+                    return;
                 this._snapshot = {
                     pingStatus: "offline",
                     pingLastCheckAt: Date.now(),
@@ -97,8 +105,10 @@ class DevicePingMonitor {
                 (0, debugLog_1.debugLog)(`[DevicePingMonitor] ICMP ping failed for ${this._host}:`, error);
             }
             finally {
-                this._isChecking = false;
-                (_b = this._onUpdate) === null || _b === void 0 ? void 0 : _b.call(this);
+                if (run === this._run) {
+                    this._isChecking = false;
+                    (_b = this._onUpdate) === null || _b === void 0 ? void 0 : _b.call(this);
+                }
             }
         });
     }

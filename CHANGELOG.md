@@ -2,6 +2,14 @@
 
 ## Non publié
 
+### Unités des points
+- Correction : l'unité lue sur l'automate n'était pas enregistrée dans le graphe (le service la nomme `units`, l'organ lisait `unit`). Les points déjà créés la reçoivent à leur prochaine lecture.
+
+### Pas de ping sur un automate non supervisé
+- Au démarrage, l'organ lançait les pings de tous les automates ayant un modèle de supervision, même arrêtés. Le ping exige maintenant que la supervision de l'automate soit démarrée, quel que soit le déclencheur.
+- Un ping en cours quand la supervision s'arrête ne publie plus son résultat.
+- Tests : `devicePingMonitor.test.cjs`.
+
 ### Indicateurs activés automate par automate, depuis le Studio
 - Chaque automate a son propre réglage : indicateurs de communication BACnet (`communicationIndicators`) et ping réseau (`pingIndicators`), deux attributs de son modèle de supervision (listener) dans le Hub. On les règle dans l'onglet Supervision de l'assistant BACnet. Attribut absent = désactivé.
 - Les variables `ADD_BACNET_INDICATORS`, `ADD_INDICATORS` et `ADD_PING_INDICATORS` ne sont plus lues : elles peuvent être retirées du `.env`.

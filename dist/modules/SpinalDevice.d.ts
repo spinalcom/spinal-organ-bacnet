@@ -60,6 +60,9 @@ export declare class SpinalDevice extends EventEmitter {
     initializeControlPoints(): Promise<void>;
     /** Indicateurs de cette famille activés pour cet automate (réglage de son listener, absent = non). */
     isIndicatorEnabled(kind: IndicatorKind): boolean;
+    /** Supervision démarrée pour cet automate (réglage de son listener). */
+    isMonitored(): boolean;
+    /** Démarre les pings si l'automate est supervisé et ses indicateurs ping activés ; sinon aucun ping n'est envoyé. */
     startDevicePingMonitoring(): void;
     stopDevicePingMonitoring(): void;
     startCommunicationMetricsLogging(): void;

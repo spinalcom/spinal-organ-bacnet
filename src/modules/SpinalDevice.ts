@@ -191,7 +191,7 @@ export class SpinalDevice extends EventEmitter {
 	}
 
 	private _onIndicatorSettingsChanged(): void {
-		const monitored = Boolean((this._listenerModel as any)?.monitored?.get?.());
+		const monitored = this.isMonitored();
 		for (const kind of INDICATOR_KINDS) {
 			const enabled = this.isIndicatorEnabled(kind);
 			if (enabled === this._indicatorState[kind]) continue;
@@ -226,7 +226,14 @@ export class SpinalDevice extends EventEmitter {
 		return readListenerIndicator(this._listenerModel, kind);
 	}
 
+	/** Supervision démarrée pour cet automate (réglage de son listener). */
+	public isMonitored(): boolean {
+		return Boolean((this._listenerModel as any)?.monitored?.get?.());
+	}
+
+	/** Démarre les pings si l'automate est supervisé et ses indicateurs ping activés ; sinon aucun ping n'est envoyé. */
 	public startDevicePingMonitoring(): void {
+		if (!this.isMonitored()) return;
 		if (getEnabledCommunicationControlProfiles("icmpPing", (kind) => this.isIndicatorEnabled(kind)).length === 0) return;
 		this._startDevicePing();
 	}

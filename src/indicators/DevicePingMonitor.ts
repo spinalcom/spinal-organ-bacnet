@@ -37,6 +37,7 @@ export function getPingHost(address: string): string {
 export class DevicePingMonitor {
 	private _timer: ReturnType<typeof setInterval> | null = null;
 	private _isChecking = false;
+	private _run = 0; // change à chaque arrêt : le résultat d'un ping lancé avant est ignoré
 	private _host: string | null = null;
 	private _onUpdate: (() => void) | null = null;
 	private _snapshot: DevicePingSnapshot = {
@@ -61,10 +62,12 @@ export class DevicePingMonitor {
 		this._timer.unref();
 	}
 
-	/** Arrête les pings (indicateurs ping désactivés) ; un nouvel appel à start() les relance. */
+	/** Arrête les pings (supervision arrêtée ou indicateurs ping désactivés) ; un nouvel appel à start() les relance. */
 	public stop(): void {
 		if (this._timer) clearInterval(this._timer);
 		this._timer = null;
+		this._run++;
+		this._isChecking = false;
 		this._snapshot = { pingStatus: "unknown", pingLastCheckAt: null, pingResponseTimeMs: null };
 	}
 
@@ -75,9 +78,11 @@ export class DevicePingMonitor {
 	private async _check(): Promise<void> {
 		if (!this._host || this._isChecking) return;
 		this._isChecking = true;
+		const run = this._run;
 
 		try {
 			const result = await BacnetUtilities.pingDevice(this._host);
+			if (run !== this._run) return;
 			this._snapshot = {
 				pingStatus: result.reachable ? "online" : "offline",
 				pingLastCheckAt: Date.now(),
@@ -85,6 +90,7 @@ export class DevicePingMonitor {
 			};
 			debugLog(`[DevicePingMonitor] ${this._host} is ${this._snapshot.pingStatus}; response time: ${this._snapshot.pingResponseTimeMs ?? "n/a"}ms`);
 		} catch (error) {
+			if (run !== this._run) return;
 			this._snapshot = {
 				pingStatus: "offline",
 				pingLastCheckAt: Date.now(),
@@ -92,8 +98,10 @@ export class DevicePingMonitor {
 			};
 			debugLog(`[DevicePingMonitor] ICMP ping failed for ${this._host}:`, error);
 		} finally {
-			this._isChecking = false;
-			this._onUpdate?.();
+			if (run === this._run) {
+				this._isChecking = false;
+				this._onUpdate?.();
+			}
 		}
 	}
 }

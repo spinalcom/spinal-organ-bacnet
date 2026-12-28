@@ -512,7 +512,7 @@ class SpinalNetworkUtilitiesClass {
 			description: endpointInfo.description,
 			max_pres_value: endpointInfo.max_pres_value ?? "",
 			min_pres_value: endpointInfo.min_pres_value ?? "",
-			unit: endpointInfo.unit || "",
+			unit: endpointInfo.unit || endpointInfo.units || "", // le service BACnet nomme cette propriété « units »
 			...(endpointInfo.bit_text && { bit_text: endpointInfo.bit_text }),
 		};
 	}

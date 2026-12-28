@@ -474,7 +474,7 @@ class SpinalNetworkUtilitiesClass {
     }
     _formatEndpointCreationInfo(endpointInfo) {
         var _a, _b, _c, _d;
-        return Object.assign({ id: (_a = endpointInfo.id) !== null && _a !== void 0 ? _a : endpointInfo.instance, typeId: endpointInfo.typeId, path: endpointInfo.path || "", currentValue: (_b = endpointInfo.currentValue) !== null && _b !== void 0 ? _b : endpointInfo.present_value, name: endpointInfo.name || endpointInfo.object_name, type: spinal_model_bmsnetwork_1.SpinalBmsEndpoint.nodeTypeName, description: endpointInfo.description, max_pres_value: (_c = endpointInfo.max_pres_value) !== null && _c !== void 0 ? _c : "", min_pres_value: (_d = endpointInfo.min_pres_value) !== null && _d !== void 0 ? _d : "", unit: endpointInfo.unit || "" }, (endpointInfo.bit_text && { bit_text: endpointInfo.bit_text }));
+        return Object.assign({ id: (_a = endpointInfo.id) !== null && _a !== void 0 ? _a : endpointInfo.instance, typeId: endpointInfo.typeId, path: endpointInfo.path || "", currentValue: (_b = endpointInfo.currentValue) !== null && _b !== void 0 ? _b : endpointInfo.present_value, name: endpointInfo.name || endpointInfo.object_name, type: spinal_model_bmsnetwork_1.SpinalBmsEndpoint.nodeTypeName, description: endpointInfo.description, max_pres_value: (_c = endpointInfo.max_pres_value) !== null && _c !== void 0 ? _c : "", min_pres_value: (_d = endpointInfo.min_pres_value) !== null && _d !== void 0 ? _d : "", unit: endpointInfo.unit || endpointInfo.units || "" }, (endpointInfo.bit_text && { bit_text: endpointInfo.bit_text }));
     }
     updateNetworkElementNode(node, newInfo) {
         return __awaiter(this, void 0, void 0, function* () {

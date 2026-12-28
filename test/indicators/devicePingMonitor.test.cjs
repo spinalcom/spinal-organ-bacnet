@@ -93,3 +93,47 @@ test("sends ping requests through the BACnet service and returns its response", 
 		BacnetUtilities._connected = previousConnected;
 	}
 });
+
+const { Model } = require("spinal-core-connectorjs");
+const { SpinalDevice } = require("../../dist/modules/SpinalDevice");
+const { DevicePingMonitor } = require("../../dist/indicators/DevicePingMonitor");
+
+test("aucun ping pour un automate non supervisé, même avec les indicateurs ping activés", (t) => {
+	const ping = t.mock.method(BacnetUtilities, "pingDevice", async () => ({ reachable: true, responseTimeMs: 1 }));
+	const device = new SpinalDevice({ id: 1, name: "A", address: "10.0.0.1" });
+	device.scheduleCommunicationControlEndpointUpdate = () => {};
+
+	device.startDevicePingMonitoring(); // pas de modèle de supervision
+	device._listenerModel = new Model({ monitored: false, pingIndicators: true });
+	device.startDevicePingMonitoring();
+	assert.equal(ping.mock.callCount(), 0);
+
+	device._listenerModel.monitored.set(true);
+	device.startDevicePingMonitoring();
+	assert.equal(ping.mock.callCount(), 1);
+	device.stopDevicePingMonitoring();
+});
+
+test("un ping en cours à l'arrêt ne publie pas son résultat, et la reprise fonctionne", async (t) => {
+	const pending = [];
+	t.mock.method(BacnetUtilities, "pingDevice", () => new Promise((resolve) => pending.push(resolve)));
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	const monitor = new DevicePingMonitor();
+	let updates = 0;
+
+	monitor.start("10.0.0.1", () => updates++);
+	monitor.stop();
+	monitor.start("10.0.0.1", () => updates++);
+	assert.equal(pending.length, 2);
+
+	pending[0]({ reachable: true, responseTimeMs: 5 });
+	await flush();
+	assert.equal(updates, 0);
+	assert.equal(monitor.fetchCurrentIndicators().pingStatus, "unknown");
+
+	pending[1]({ reachable: true, responseTimeMs: 7 });
+	await flush();
+	assert.equal(updates, 1);
+	assert.equal(monitor.fetchCurrentIndicators().pingResponseTimeMs, 7);
+	monitor.stop();
+});
