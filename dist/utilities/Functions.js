@@ -42,6 +42,7 @@ exports.restartProcessById = restartProcessById;
 exports.loadPtrValue = loadPtrValue;
 exports.decodeBitStringValue = decodeBitStringValue;
 const SpinalObjectReader_1 = require("../modules/SpinalObjectReader");
+const commissioningTests_1 = require("./commissioningTests");
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const spinal_connector_service_1 = require("spinal-connector-service");
 const SpinalNetworkUtilities_1 = require("./SpinalNetworkUtilities");
@@ -62,7 +63,7 @@ function bindAllModels(organModel) {
     ///////////////// listen allbacnetvalues model to get bacnet values of devices
     bindAllBacnetValues(organModel);
     // annonce à l'assistant du Studio : lecture en lot (parallèle, modes, battement de cœur) disponible
-    publishOrganFeatures(organModel, SpinalObjectReader_1.OBJECT_READ_FEATURES);
+    publishOrganFeatures(organModel, [...SpinalObjectReader_1.OBJECT_READ_FEATURES, ...commissioningTests_1.COMMISSIONING_FEATURES]);
 }
 function publishOrganFeatures(organModel, features) {
     const value = features.join(",");
@@ -221,6 +222,8 @@ function SpinalBacnetValueModelCallback(spinalBacnetValueModel, organModel) {
                 throw new Error("lost connection with bacnet network");
         }
         catch (error) {
+            // sans ce message, le Studio affichait un échec que rien n'expliquait dans les journaux de l'organ
+            console.error(`[object read] demande refusée : ${(error === null || error === void 0 ? void 0 : error.message) || error}`);
             yield spinalBacnetValueModel.changeState(spinal_model_bacnet_1.BACNET_VALUES_STATE.error);
             return spinalBacnetValueModel.removeFromGraph();
         }

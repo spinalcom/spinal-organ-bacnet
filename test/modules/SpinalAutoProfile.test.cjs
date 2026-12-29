@@ -242,3 +242,16 @@ test("automate identique à un profil modèle : lié à ce profil partagé, aucu
 	for (const o of objects) await addEndpoint(g3, first.network, o, new Map());
 	assert.equal((await auto.syncDeviceProfile(first.graph, third, link(first.network, third))).action, "created");
 });
+
+test("regex : casse et accents ignorés, virgules gardées, motif invalide = aucun point", () => {
+	const R = rulesLib.ruleIntervalFor;
+	const at = (names, name) => R([{ names, regex: true, interval: "COV" }], { category: "inputs", name });
+	assert.equal(at(["^(SA|EA)_.*Press$"], "sa_DuctPress"), "COV");
+	assert.equal(at(["^(SA|EA)_.*Press$"], "PTH_SA_DuctPress"), "0");
+	assert.equal(at(["défaut\\s\\d{1,2}$"], "DEFAUT 12"), "COV");
+	assert.equal(at(["^\\D+$"], "Pompe"), "COV", "\\D garde son sens");
+	assert.equal(at(["^\\D+$"], "P1"), "0");
+	assert.equal(at(["("], "Pompe ("), "0", "invalide : ne correspond à rien");
+	assert.equal(at([""], "Pompe"), "COV", "vide : tous les noms");
+	assert.equal(R([{ names: ["^P"], interval: "COV" }], { category: "inputs", name: "Pompe" }), "0", "sans regex : texte littéral");
+});

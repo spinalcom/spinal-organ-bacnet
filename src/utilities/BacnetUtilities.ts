@@ -433,6 +433,11 @@ class BacnetUtilitiesClass {
 		return formatPriorityArray(raw, relinquish);
 	}
 
+	/** ReadProperty brut (bacstack : { values: [{ type, value }] }) */
+	public readPropertyRaw(address: string, sadr: BacnetSadr, objectId: IObjectId, property: number): Promise<any> {
+		return this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, property]);
+	}
+
 	public sendPilotRequest(request: any): Promise<any> {
 		return this._sendDataToBacnetServer("writeProperty", [request]);
 	}

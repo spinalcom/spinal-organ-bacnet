@@ -28,6 +28,10 @@ import { IRequest, SpinalPilotModel } from "spinal-model-bacnet";
 import BacnetUtilities from "../utilities/BacnetUtilities";
 import { spinalMonitoring } from "./SpinalMonitoring";
 import { isPriorityReadRequest, IPriorityReadRequest, isPriorityReleaseRequest, IPriorityReleaseRequest, isReleasablePriority, RELEASE_CAPABILITY } from "../utilities/priorityArray";
+import { isPresentValueReadRequest, isWriteCheckRequest, IPresentValueReadRequest, IWriteCheckRequest, readPresentValues, writeCheck } from "../utilities/commissioningTests";
+
+/** demandes du Studio qui renvoient un résultat (lectures, relâchements, tests de commissioning) */
+const isResultRequest = (r: any) => isPriorityReadRequest(r) || isPriorityReleaseRequest(r) || isPresentValueReadRequest(r) || isWriteCheckRequest(r);
 
 /** Une commande part tout de suite : le délai par défaut de SpinalQueue (3 s) sert à regrouper de gros lots. */
 const PILOT_DEBOUNCE_MS = 10;
@@ -47,7 +51,7 @@ function setPilotResult(pilot: SpinalPilotModel, json: string): void {
 function isReadPilot(pilot: SpinalPilotModel): boolean {
 	try {
 		const requests = pilot.requests.get();
-		return Array.isArray(requests) && requests.some((r) => isPriorityReadRequest(r) || isPriorityReleaseRequest(r));
+		return Array.isArray(requests) && requests.some(isResultRequest);
 	} catch {
 		return false;
 	}
@@ -116,6 +120,32 @@ class SpinalPilot {
 				throw new Error("Pilot request list is empty");
 			}
 
+			// analyse de commissioning : lecture en direct (aucune écriture)
+			if (requests.every(isPresentValueReadRequest)) {
+				const results = await readPresentValues(requests as unknown as IPresentValueReadRequest[], {
+					readProperty: (address, sadr, objectId, property) => BacnetUtilities.readPropertyRaw(address, sadr, objectId, property),
+				});
+				setPilotResult(pilot, JSON.stringify(results));
+				pilot.changeState(PILOT_STATES.success);
+				return;
+			}
+			// analyse de commissioning : test d'écriture non intrusif (valeur actuelle réécrite en P16, puis relâchée)
+			if (requests.every(isWriteCheckRequest)) {
+				const canRelease = BacnetUtilities.getServiceInfo().capabilities.includes(RELEASE_CAPABILITY);
+				const results = [];
+				for (const { test } of requests as unknown as IWriteCheckRequest[]) {
+					const result = await writeCheck(test, {
+						canRelease,
+						readPriorityArray: (address, sadr, objectId) => BacnetUtilities.readPriorityArray(address, sadr, objectId),
+						write: (request) => BacnetUtilities.sendPilotRequest(request),
+					});
+					if (result.status !== "ok") console.log(`[_handlePilot] test d'écriture ${test.address} ${test.objectId.type}:${test.objectId.instance} : ${result.status} — ${result.reason}`);
+					results.push(result);
+				}
+				setPilotResult(pilot, JSON.stringify(results));
+				pilot.changeState(PILOT_STATES.success);
+				return;
+			}
 			// lecture du tableau de priorités demandée par le Studio : aucune écriture
 			if (requests.every(isPriorityReadRequest)) {
 				const results = [];
@@ -142,7 +172,7 @@ class SpinalPilot {
 				pilot.changeState(PILOT_STATES.success);
 				return;
 			}
-			if (requests.some((r) => isPriorityReadRequest(r) || isPriorityReleaseRequest(r))) throw new Error("Pilot request mixes reads, releases and writes");
+			if (requests.some(isResultRequest)) throw new Error("Pilot request mixes reads, releases, tests and writes");
 
 			for (const request of requests) {
 				await BacnetUtilities.sendPilotRequest(request);

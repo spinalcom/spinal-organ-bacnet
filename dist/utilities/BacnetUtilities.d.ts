@@ -103,6 +103,8 @@ declare class BacnetUtilitiesClass {
     getDeviceId(address: string, sadr: BacnetSadr): Promise<number>;
     /** Tableau de priorités (87) et valeur de repli (104) d'un objet commandable ; lecture seule. */
     readPriorityArray(address: string, sadr: BacnetSadr, objectId: IObjectId): Promise<PriorityArrayResult>;
+    /** ReadProperty brut (bacstack : { values: [{ type, value }] }) */
+    readPropertyRaw(address: string, sadr: BacnetSadr, objectId: IObjectId, property: number): Promise<any>;
     sendPilotRequest(request: any): Promise<any>;
     _getObjValue(value: any): boolean | string | number;
     _getPropertyNameByCode(type: number): string | undefined;

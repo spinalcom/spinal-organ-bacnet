@@ -28,12 +28,43 @@ exports.parseRules = parseRules;
 exports.ruleIntervalFor = ruleIntervalFor;
 exports.readRules = readRules;
 exports.RULES_INFO_KEY = "supervisionRules";
-function normalize(text) {
+function stripAccents(text) {
     return String(text !== null && text !== void 0 ? text : "")
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
         .trim();
+}
+function normalize(text) {
+    return stripAccents(text).toLowerCase();
+}
+const compiled = new Map();
+/** Expression compilée (sans casse ni accents), null si invalide : la règle ne correspond alors à aucun point. */
+function compileRegex(pattern) {
+    let regex = compiled.get(pattern);
+    if (regex === undefined) {
+        try {
+            // pas de toLowerCase sur le motif : \D, \S, \W changeraient de sens
+            regex = new RegExp(stripAccents(pattern), "i");
+        }
+        catch (error) {
+            console.warn(`[supervision rules] expression régulière invalide, règle ignorée : ${error.message}`);
+            regex = null;
+        }
+        compiled.set(pattern, regex);
+    }
+    return regex;
+}
+/** Le nom correspond-il à la règle ? (aucun texte : tous les noms) */
+function nameMatches(rule, pointName) {
+    const names = (rule.names || []).filter((n) => String(n !== null && n !== void 0 ? n : "").trim());
+    if (!names.length)
+        return true;
+    if (rule.regex) {
+        const name = stripAccents(pointName);
+        return names.some((n) => { var _a; return !!((_a = compileRegex(n)) === null || _a === void 0 ? void 0 : _a.test(name)); });
+    }
+    const name = normalize(pointName);
+    return names.map(normalize).some((n) => !!n && name.includes(n));
 }
 function intervalKey(value) {
     const text = String(value !== null && value !== void 0 ? value : "").trim().toLowerCase();
@@ -59,13 +90,11 @@ function parseRules(text) {
 }
 /** Clé d'intervalle donnée par la première règle qui correspond au point, sinon "0" (non supervisé). */
 function ruleIntervalFor(rules, point) {
-    const name = normalize(point.name);
     for (const rule of rules) {
         const categories = (rule.categories || []).filter(Boolean);
         if (categories.length && !categories.includes(point.category))
             continue;
-        const names = (rule.names || []).map(normalize).filter(Boolean);
-        if (names.length && !names.some((n) => name.includes(n)))
+        if (!nameMatches(rule, point.name))
             continue;
         return intervalKey(rule.interval);
     }

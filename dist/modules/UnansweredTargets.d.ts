@@ -23,6 +23,10 @@ export interface UnansweredTarget {
         vendorId?: number;
         address: string;
     };
+    /** surveillance demandée par l'intégrateur (Studio) : sans elle, l'IP n'est pas resondée */
+    watched?: boolean;
+    /** sonde immédiate demandée (mise à true par le Studio, remise à false par l'organ) */
+    probeNow?: boolean;
 }
 export interface DiscoveryTarget {
     address?: string;
@@ -47,6 +51,8 @@ export declare function mergeDiscovery(list: UnansweredTarget[], { targets, devi
 }): UnansweredTarget[];
 /** cibles encore muettes */
 export declare function pendingTargets(list: UnansweredTarget[]): UnansweredTarget[];
+/** cibles muettes que l'intégrateur surveille (les seules resondées) */
+export declare function watchedTargets(list: UnansweredTarget[]): UnansweredTarget[];
 /** Résultat d'une sonde : les cibles qui ont répondu sont marquées, les autres comptent une tentative de plus. */
 export declare function applyProbe(list: UnansweredTarget[], probed: string[], devices: Array<{
     address?: string;
@@ -62,9 +68,16 @@ declare class UnansweredWatch {
     private model;
     private timer;
     private probing;
+    private soon;
+    private binds;
+    private attrBound;
     /** branché au démarrage de l'organ sur son modèle (SpinalOrganConfigModel) */
     start(organModel: any, probeMs?: number): void;
     stop(): void;
+    /** surveillance activée depuis le Studio (`probeNow`) : sonde sans attendre la prochaine période */
+    private bindRequests;
+    private attachAttr;
+    private probeSoon;
     read(): UnansweredTarget[];
     private write;
     /** appelé à la fin de chaque découverte (unicast) */

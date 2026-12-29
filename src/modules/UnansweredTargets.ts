@@ -1,8 +1,9 @@
 /*
  * IP d'une découverte unicast qui n'ont pas répondu : mémorisées dans le modèle de l'organ (attribut
- * « unansweredTargets », JSON) pour le rapport de commissioning du Studio, puis resondées périodiquement
- * (Who-Is unicast, sans rien créer dans le graphe). Une IP qui répond est marquée « answered » : le Studio
- * prévient l'utilisateur, qui crée l'automate par une découverte.
+ * « unansweredTargets », JSON) pour le rapport de commissioning du Studio. Seules celles que l'intégrateur
+ * a choisi de surveiller depuis le Studio (`watched`) sont resondées périodiquement (Who-Is unicast, sans
+ * rien créer dans le graphe) ; `probeNow` demande une sonde immédiate. Une IP qui répond est marquée
+ * « answered » : le Studio prévient l'utilisateur, qui crée l'automate par une découverte.
  *
  * Seules les adresses saisies une par une sont suivies : les plages et sous-réseaux (`range: true`) ne le sont pas.
  */
@@ -30,6 +31,10 @@ export interface UnansweredTarget {
 	/** découvertes et sondes restées sans réponse */
 	attempts: number;
 	answered: null | { at: number; deviceId: number; name: string; vendorId?: number; address: string };
+	/** surveillance demandée par l'intégrateur (Studio) : sans elle, l'IP n'est pas resondée */
+	watched?: boolean;
+	/** sonde immédiate demandée (mise à true par le Studio, remise à false par l'organ) */
+	probeNow?: boolean;
 }
 
 export interface DiscoveryTarget {
@@ -75,6 +80,8 @@ export function mergeDiscovery(list: UnansweredTarget[], { targets, devices, net
 			lastProbeAt: now,
 			attempts: previous && !previous.answered ? previous.attempts + 1 : 1,
 			answered: null,
+			watched: !!(previous && previous.watched),
+			probeNow: false,
 		});
 	}
 	return Array.from(byAddress.values())
@@ -87,6 +94,11 @@ export function pendingTargets(list: UnansweredTarget[]): UnansweredTarget[] {
 	return list.filter((e) => !e.answered);
 }
 
+/** cibles muettes que l'intégrateur surveille (les seules resondées) */
+export function watchedTargets(list: UnansweredTarget[]): UnansweredTarget[] {
+	return list.filter((e) => !e.answered && e.watched);
+}
+
 /** Résultat d'une sonde : les cibles qui ont répondu sont marquées, les autres comptent une tentative de plus. */
 export function applyProbe(list: UnansweredTarget[], probed: string[], devices: Array<{ address?: string; deviceId?: number; name?: string; vendorId?: number }>, now = Date.now()): { list: UnansweredTarget[]; answered: UnansweredTarget[] } {
 	const probedSet = new Set(probed);
@@ -94,10 +106,11 @@ export function applyProbe(list: UnansweredTarget[], probed: string[], devices: 
 	const next = list.map((e) => {
 		if (e.answered || !probedSet.has(e.address)) return e;
 		const device = devices.find((d) => host(String(d.address || "")) === host(e.address));
-		if (!device) return { ...e, lastProbeAt: now, attempts: e.attempts + 1 };
+		if (!device) return { ...e, lastProbeAt: now, attempts: e.attempts + 1, probeNow: false };
 		const done: UnansweredTarget = {
 			...e,
 			lastProbeAt: now,
+			probeNow: false,
 			answered: { at: now, deviceId: Number(device.deviceId), name: String(device.name || ""), vendorId: device.vendorId, address: String(device.address || e.address) },
 		};
 		answered.push(done);
@@ -126,21 +139,60 @@ class UnansweredWatch {
 	private model: any = null;
 	private timer: NodeJS.Timeout | null = null;
 	private probing = false;
+	private soon: NodeJS.Timeout | null = null;
+	private binds: Array<() => void> = [];
+	private attrBound = false;
 
 	/** branché au démarrage de l'organ sur son modèle (SpinalOrganConfigModel) */
 	public start(organModel: any, probeMs: number = PROBE_MS): void {
+		this.stop();
 		this.model = organModel;
-		if (this.timer) clearInterval(this.timer);
-		this.timer = null;
 		if (probeMs > 0) {
 			this.timer = setInterval(() => void this.probe(), probeMs);
 			this.timer.unref?.();
 		}
+		this.bindRequests();
 	}
 
 	public stop(): void {
 		if (this.timer) clearInterval(this.timer);
-		this.timer = null;
+		if (this.soon) clearTimeout(this.soon);
+		this.timer = this.soon = null;
+		this.binds.forEach((fn) => fn());
+		this.binds = [];
+		this.attrBound = false;
+	}
+
+	/** surveillance activée depuis le Studio (`probeNow`) : sonde sans attendre la prochaine période */
+	private bindRequests(): void {
+		const model = this.model;
+		if (!model || typeof model.bind !== "function") return;
+		const check = () => {
+			this.attachAttr();
+			if (this.read().some((e) => e.probeNow && e.watched && !e.answered)) this.probeSoon();
+		};
+		const p = model.bind(check, false);
+		this.binds.push(() => model.unbind?.(p));
+		this.attachAttr();
+	}
+
+	private attachAttr(): void {
+		const attr = this.model?.[UNANSWERED_ATTR];
+		if (this.attrBound || !attr || typeof attr.bind !== "function") return;
+		this.attrBound = true;
+		const p = attr.bind(() => {
+			if (this.read().some((e) => e.probeNow && e.watched && !e.answered)) this.probeSoon();
+		}, false);
+		this.binds.push(() => attr.unbind?.(p));
+	}
+
+	private probeSoon(): void {
+		if (this.soon) return;
+		this.soon = setTimeout(() => {
+			this.soon = null;
+			void this.probe();
+		}, 500);
+		this.soon.unref?.();
 	}
 
 	public read(): UnansweredTarget[] {
@@ -168,7 +220,8 @@ class UnansweredWatch {
 		const before = this.read();
 		const next = mergeDiscovery(before, { targets: networkInfo.ips || [], devices, network, settings });
 		const silent = pendingTargets(next).length;
-		if (silent) console.log(`[unanswered] ${silent} IP sans réponse suivie(s) : nouvelle sonde toutes les ${Math.round(PROBE_MS / 1000)} s`);
+		const watched = watchedTargets(next).length;
+		if (silent) console.log(`[unanswered] ${silent} IP sans réponse (dont ${watched} surveillée(s), resondées toutes les ${Math.round(PROBE_MS / 1000)} s)`);
 		this.write(next);
 	}
 
@@ -179,7 +232,7 @@ class UnansweredWatch {
 		const answeredAll: UnansweredTarget[] = [];
 		try {
 			const groups = new Map<string, UnansweredTarget[]>();
-			for (const e of pendingTargets(this.read())) {
+			for (const e of watchedTargets(this.read())) {
 				const key = `${e.settings.port}|${e.settings.interface}|${e.settings.apduTimeout}`;
 				groups.set(key, (groups.get(key) || []).concat([e]));
 			}

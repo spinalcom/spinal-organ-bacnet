@@ -2,6 +2,8 @@ export type RuleCategory = "inputs" | "outputs" | "values" | "others";
 export interface SupervisionRule {
     /** le nom du point contient l'un de ces textes (sans tenir compte de la casse ni des accents) ; vide : tous */
     names?: string[];
+    /** `names` contient des expressions régulières (sans casse ni accents) au lieu de textes */
+    regex?: boolean;
     /** familles concernées ; vide : toutes */
     categories?: RuleCategory[];
     /** "COV", "0" (non supervisé) ou millisecondes */

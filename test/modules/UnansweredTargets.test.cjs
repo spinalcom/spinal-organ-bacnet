@@ -7,7 +7,7 @@ const { test, before, after } = require("node:test");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 
-const { mergeDiscovery, applyProbe, pendingTargets, trackableTargets, unansweredWatch, UNANSWERED_ATTR } = require("../../dist/modules/UnansweredTargets");
+const { mergeDiscovery, applyProbe, pendingTargets, watchedTargets, trackableTargets, unansweredWatch, UNANSWERED_ATTR } = require("../../dist/modules/UnansweredTargets");
 const BacnetUtilities = require("../../dist/utilities/BacnetUtilities").default;
 
 const settings = { port: 47808, interface: "", apduTimeout: 3000, broadcastAddress: "255.255.255.255" };
@@ -26,6 +26,15 @@ test("fusion : muettes ajoutées puis comptées, celles qui répondent retirées
 	assert.equal(list[0].attempts, 2);
 	assert.equal(list[0].firstMissedAt, 1000);
 	assert.equal(list[0].lastProbeAt, 2000);
+});
+
+test("surveillance : désactivée par défaut, gardée d'une découverte à l'autre", () => {
+	let list = mergeDiscovery([], { targets: [{ address: "10.0.0.1" }, { address: "10.0.0.2" }], devices: [], network: "GTB", settings, now: 1000 });
+	assert.equal(watchedTargets(list).length, 0, "aucune IP surveillée sans demande de l'intégrateur");
+	list = list.map((e) => (e.address === "10.0.0.1" ? { ...e, watched: true, probeNow: true } : e));
+	list = mergeDiscovery(list, { targets: [{ address: "10.0.0.1" }, { address: "10.0.0.2" }], devices: [], network: "GTB", settings, now: 2000 });
+	assert.deepEqual(watchedTargets(list).map((e) => e.address), ["10.0.0.1"]);
+	assert.equal(list.find((e) => e.address === "10.0.0.1").probeNow, false);
 });
 
 test("sonde : une IP qui répond est marquée, les autres comptent une tentative", () => {
@@ -66,8 +75,28 @@ after(async () => {
 });
 
 test("de bout en bout : IP muette mémorisée dans le modèle de l'organ, puis signalée quand l'automate répond", { timeout: 60000 }, async () => {
-	const attrs = {};
-	const model = { add_attr: (o) => Object.assign(model, Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { v, get() { return this.v; }, set(x) { this.v = x; } }]))) };
+	// modèle minimal : attributs avec get / set / bind, comme un Str spinal-core
+	const makeAttr = (v) => ({ v, cbs: [], get() { return this.v; }, set(x) { this.v = x; this.cbs.forEach((cb) => cb()); }, bind(cb) { this.cbs.push(cb); return cb; }, unbind(cb) { this.cbs = this.cbs.filter((c) => c !== cb); } });
+	const modelCbs = [];
+	const model = {
+		add_attr: (o) => {
+			for (const [k, v] of Object.entries(o)) model[k] = makeAttr(v);
+			modelCbs.forEach((cb) => cb());
+		},
+		bind: (cb) => (modelCbs.push(cb), cb),
+		unbind: () => {},
+	};
+	const studioWatch = (address) => {
+		const list = JSON.parse(model[UNANSWERED_ATTR].get()).map((e) => (e.address === address ? { ...e, watched: true, probeNow: true } : e));
+		model[UNANSWERED_ATTR].set(JSON.stringify(list));
+	};
+	const waitFor = async (fn, ms = 15000) => {
+		const end = Date.now() + ms;
+		while (!fn()) {
+			if (Date.now() > end) throw new Error("délai dépassé");
+			await new Promise((r) => setTimeout(r, 100));
+		}
+	};
 	unansweredWatch.start(model, 0);
 	const networkInfo = { mode: "unicast", port: BACNET_PORT, interface: "127.0.0.1", apduTimeout: 800, broadcastAddress: "127.255.255.255", ips: [{ address: "127.0.0.8" }, { address: "127.0.0.21" }] };
 	const devices = await BacnetUtilities.discoverDevices(networkInfo, { timeoutMs: 60000 });
@@ -77,9 +106,14 @@ test("de bout en bout : IP muette mémorisée dans le modèle de l'organ, puis s
 	assert.deepEqual(list.map((e) => e.address), ["127.0.0.21"]);
 	assert.ok(model[UNANSWERED_ATTR], "liste écrite dans le modèle de l'organ");
 
-	// toujours muette : une tentative de plus
+	// pas surveillée : la sonde périodique ne l'interroge pas
 	assert.equal((await unansweredWatch.probe()).length, 0);
-	assert.equal(unansweredWatch.read()[0].attempts, 2);
+	assert.equal(unansweredWatch.read()[0].attempts, 1);
+
+	// l'intégrateur la surveille depuis le Studio : sonde immédiate, toujours muette
+	studioWatch("127.0.0.21");
+	await waitFor(() => unansweredWatch.read()[0].attempts === 2);
+	assert.equal(unansweredWatch.read()[0].probeNow, false);
 
 	// l'automate est branché : la sonde suivante le signale
 	const { SimDevice } = require("spinal-bacnet-service/dist/tests/helpers/simulator");

@@ -34,6 +34,8 @@ export type RuleCategory = "inputs" | "outputs" | "values" | "others";
 export interface SupervisionRule {
 	/** le nom du point contient l'un de ces textes (sans tenir compte de la casse ni des accents) ; vide : tous */
 	names?: string[];
+	/** `names` contient des expressions régulières (sans casse ni accents) au lieu de textes */
+	regex?: boolean;
 	/** familles concernées ; vide : toutes */
 	categories?: RuleCategory[];
 	/** "COV", "0" (non supervisé) ou millisecondes */
@@ -42,12 +44,45 @@ export interface SupervisionRule {
 
 export const RULES_INFO_KEY = "supervisionRules";
 
-function normalize(text: unknown): string {
+function stripAccents(text: unknown): string {
 	return String(text ?? "")
 		.normalize("NFD")
 		.replace(/[\u0300-\u036f]/g, "")
-		.toLowerCase()
 		.trim();
+}
+
+function normalize(text: unknown): string {
+	return stripAccents(text).toLowerCase();
+}
+
+const compiled = new Map<string, RegExp | null>();
+
+/** Expression compilée (sans casse ni accents), null si invalide : la règle ne correspond alors à aucun point. */
+function compileRegex(pattern: string): RegExp | null {
+	let regex = compiled.get(pattern);
+	if (regex === undefined) {
+		try {
+			// pas de toLowerCase sur le motif : \D, \S, \W changeraient de sens
+			regex = new RegExp(stripAccents(pattern), "i");
+		} catch (error: any) {
+			console.warn(`[supervision rules] expression régulière invalide, règle ignorée : ${error.message}`);
+			regex = null;
+		}
+		compiled.set(pattern, regex);
+	}
+	return regex;
+}
+
+/** Le nom correspond-il à la règle ? (aucun texte : tous les noms) */
+function nameMatches(rule: SupervisionRule, pointName: string): boolean {
+	const names = (rule.names || []).filter((n) => String(n ?? "").trim());
+	if (!names.length) return true;
+	if (rule.regex) {
+		const name = stripAccents(pointName);
+		return names.some((n) => !!compileRegex(n)?.test(name));
+	}
+	const name = normalize(pointName);
+	return names.map(normalize).some((n) => !!n && name.includes(n));
 }
 
 function intervalKey(value: unknown): string {
@@ -72,12 +107,10 @@ export function parseRules(text: unknown): SupervisionRule[] | null {
 
 /** Clé d'intervalle donnée par la première règle qui correspond au point, sinon "0" (non supervisé). */
 export function ruleIntervalFor(rules: SupervisionRule[], point: { category: RuleCategory; name: string }): string {
-	const name = normalize(point.name);
 	for (const rule of rules) {
 		const categories = (rule.categories || []).filter(Boolean);
 		if (categories.length && !categories.includes(point.category)) continue;
-		const names = (rule.names || []).map(normalize).filter(Boolean);
-		if (names.length && !names.some((n) => name.includes(n))) continue;
+		if (!nameMatches(rule, point.name)) continue;
 		return intervalKey(rule.interval);
 	}
 	return "0";

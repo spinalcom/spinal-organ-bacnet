@@ -16,13 +16,15 @@ exports.unansweredWatch = exports.UNANSWERED_ATTR = void 0;
 exports.trackableTargets = trackableTargets;
 exports.mergeDiscovery = mergeDiscovery;
 exports.pendingTargets = pendingTargets;
+exports.watchedTargets = watchedTargets;
 exports.applyProbe = applyProbe;
 exports.parseList = parseList;
 /*
  * IP d'une découverte unicast qui n'ont pas répondu : mémorisées dans le modèle de l'organ (attribut
- * « unansweredTargets », JSON) pour le rapport de commissioning du Studio, puis resondées périodiquement
- * (Who-Is unicast, sans rien créer dans le graphe). Une IP qui répond est marquée « answered » : le Studio
- * prévient l'utilisateur, qui crée l'automate par une découverte.
+ * « unansweredTargets », JSON) pour le rapport de commissioning du Studio. Seules celles que l'intégrateur
+ * a choisi de surveiller depuis le Studio (`watched`) sont resondées périodiquement (Who-Is unicast, sans
+ * rien créer dans le graphe) ; `probeNow` demande une sonde immédiate. Une IP qui répond est marquée
+ * « answered » : le Studio prévient l'utilisateur, qui crée l'automate par une découverte.
  *
  * Seules les adresses saisies une par une sont suivies : les plages et sous-réseaux (`range: true`) ne le sont pas.
  */
@@ -62,6 +64,8 @@ function mergeDiscovery(list, { targets, devices, network, settings, now = Date.
             lastProbeAt: now,
             attempts: previous && !previous.answered ? previous.attempts + 1 : 1,
             answered: null,
+            watched: !!(previous && previous.watched),
+            probeNow: false,
         });
     }
     return Array.from(byAddress.values())
@@ -72,6 +76,10 @@ function mergeDiscovery(list, { targets, devices, network, settings, now = Date.
 function pendingTargets(list) {
     return list.filter((e) => !e.answered);
 }
+/** cibles muettes que l'intégrateur surveille (les seules resondées) */
+function watchedTargets(list) {
+    return list.filter((e) => !e.answered && e.watched);
+}
 /** Résultat d'une sonde : les cibles qui ont répondu sont marquées, les autres comptent une tentative de plus. */
 function applyProbe(list, probed, devices, now = Date.now()) {
     const probedSet = new Set(probed);
@@ -81,8 +89,8 @@ function applyProbe(list, probed, devices, now = Date.now()) {
             return e;
         const device = devices.find((d) => host(String(d.address || "")) === host(e.address));
         if (!device)
-            return Object.assign(Object.assign({}, e), { lastProbeAt: now, attempts: e.attempts + 1 });
-        const done = Object.assign(Object.assign({}, e), { lastProbeAt: now, answered: { at: now, deviceId: Number(device.deviceId), name: String(device.name || ""), vendorId: device.vendorId, address: String(device.address || e.address) } });
+            return Object.assign(Object.assign({}, e), { lastProbeAt: now, attempts: e.attempts + 1, probeNow: false });
+        const done = Object.assign(Object.assign({}, e), { lastProbeAt: now, probeNow: false, answered: { at: now, deviceId: Number(device.deviceId), name: String(device.name || ""), vendorId: device.vendorId, address: String(device.address || e.address) } });
         answered.push(done);
         return done;
     });
@@ -107,23 +115,66 @@ class UnansweredWatch {
         this.model = null;
         this.timer = null;
         this.probing = false;
+        this.soon = null;
+        this.binds = [];
+        this.attrBound = false;
     }
     /** branché au démarrage de l'organ sur son modèle (SpinalOrganConfigModel) */
     start(organModel, probeMs = PROBE_MS) {
         var _a, _b;
+        this.stop();
         this.model = organModel;
-        if (this.timer)
-            clearInterval(this.timer);
-        this.timer = null;
         if (probeMs > 0) {
             this.timer = setInterval(() => void this.probe(), probeMs);
             (_b = (_a = this.timer).unref) === null || _b === void 0 ? void 0 : _b.call(_a);
         }
+        this.bindRequests();
     }
     stop() {
         if (this.timer)
             clearInterval(this.timer);
-        this.timer = null;
+        if (this.soon)
+            clearTimeout(this.soon);
+        this.timer = this.soon = null;
+        this.binds.forEach((fn) => fn());
+        this.binds = [];
+        this.attrBound = false;
+    }
+    /** surveillance activée depuis le Studio (`probeNow`) : sonde sans attendre la prochaine période */
+    bindRequests() {
+        const model = this.model;
+        if (!model || typeof model.bind !== "function")
+            return;
+        const check = () => {
+            this.attachAttr();
+            if (this.read().some((e) => e.probeNow && e.watched && !e.answered))
+                this.probeSoon();
+        };
+        const p = model.bind(check, false);
+        this.binds.push(() => { var _a; return (_a = model.unbind) === null || _a === void 0 ? void 0 : _a.call(model, p); });
+        this.attachAttr();
+    }
+    attachAttr() {
+        var _a;
+        const attr = (_a = this.model) === null || _a === void 0 ? void 0 : _a[exports.UNANSWERED_ATTR];
+        if (this.attrBound || !attr || typeof attr.bind !== "function")
+            return;
+        this.attrBound = true;
+        const p = attr.bind(() => {
+            if (this.read().some((e) => e.probeNow && e.watched && !e.answered))
+                this.probeSoon();
+        }, false);
+        this.binds.push(() => { var _a; return (_a = attr.unbind) === null || _a === void 0 ? void 0 : _a.call(attr, p); });
+    }
+    probeSoon() {
+        var _a, _b;
+        if (this.soon)
+            return;
+        this.soon = setTimeout(() => {
+            this.soon = null;
+            void this.probe();
+        }, 500);
+        (_b = (_a = this.soon).unref) === null || _b === void 0 ? void 0 : _b.call(_a);
     }
     read() {
         var _a;
@@ -153,8 +204,9 @@ class UnansweredWatch {
         const before = this.read();
         const next = mergeDiscovery(before, { targets: networkInfo.ips || [], devices, network, settings });
         const silent = pendingTargets(next).length;
+        const watched = watchedTargets(next).length;
         if (silent)
-            console.log(`[unanswered] ${silent} IP sans réponse suivie(s) : nouvelle sonde toutes les ${Math.round(PROBE_MS / 1000)} s`);
+            console.log(`[unanswered] ${silent} IP sans réponse (dont ${watched} surveillée(s), resondées toutes les ${Math.round(PROBE_MS / 1000)} s)`);
         this.write(next);
     }
     /** resonde les IP muettes (par réglages réseau) ; une sonde à la fois */
@@ -167,7 +219,7 @@ class UnansweredWatch {
             const answeredAll = [];
             try {
                 const groups = new Map();
-                for (const e of pendingTargets(this.read())) {
+                for (const e of watchedTargets(this.read())) {
                     const key = `${e.settings.port}|${e.settings.interface}|${e.settings.apduTimeout}`;
                     groups.set(key, (groups.get(key) || []).concat([e]));
                 }

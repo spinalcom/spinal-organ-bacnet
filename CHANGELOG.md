@@ -2,6 +2,22 @@
 
 ## Non publié
 
+### Règles de supervision : expressions régulières
+- Une règle peut porter `regex: true` : `names` contient alors des expressions régulières, sans tenir compte de la casse ni des accents. Une expression invalide ne correspond à aucun point et est journalisée.
+
+### Analyse complète de commissioning : lecture en direct et test d'écriture non intrusif
+- Nouvelles demandes de pilotage (renvoyant un résultat, comme la lecture du tableau de priorités), annoncées au Studio par `bacnetFeatures` (`liveRead`, `writeCheck`) :
+  - `{ read: { kind: "presentValue", … } }` : lecture de Present_Value et durée de réponse ; après un échec, les autres lectures du même automate sont sautées (la file de pilotage n'attend pas un automate muet) ;
+  - `{ test: { kind: "writeCheck", … } }` : valeur actuelle réécrite en priorité 16, relue dans le tableau de priorités, puis priorité 16 relâchée (NULL). L'équipement ne change pas d'état. Pas de test si la priorité 16 est déjà occupée, si la valeur actuelle ou le tableau de priorités sont illisibles, ou si le service ne sait pas relâcher. La priorité 16 est toujours relâchée dès qu'une écriture a été tentée ; un échec du relâchement est signalé.
+- Logique dans `src/utilities/commissioningTests.ts` ; tests de bout en bout contre l'automate simulé (`test/modules/commissioningTests.e2e.test.cjs`).
+
+### Lecture des objets : demande refusée journalisée
+- Une demande « lire les objets » refusée à la prise en charge (automate ou réseau introuvable, connexion perdue) est maintenant journalisée (`[object read] demande refusée : …`) ; elle passait en erreur sans aucune trace.
+
+### IP sans réponse : surveillance choisie par l'intégrateur
+- Les IP sans réponse sont toujours notées après une découverte unicast, mais l'organ ne resonde plus que celles que l'intégrateur met sous surveillance depuis le Studio (`watched`). Sans surveillance, aucun Who-Is n'est renvoyé.
+- Mise sous surveillance (`probeNow`) : sonde immédiate, puis toutes les `BACNET_UNANSWERED_PROBE_MS`.
+
 ### IP de découverte sans réponse : suivies et signalées
 - Après une découverte unicast, les IP saisies une par une restées muettes sont mémorisées dans le modèle de l'organ (attribut `unansweredTargets`, JSON : adresse, réseau, Device ID attendu, réglages, première absence, essais). Les plages et sous-réseaux ne sont pas suivis.
 - L'organ leur renvoie un Who-Is toutes les `BACNET_UNANSWERED_PROBE_MS` (5 min par défaut ; une sonde à la fois, sans rien créer dans le graphe). Une IP qui répond est marquée avec son nom et son Device ID, et journalisée (`[unanswered] … répond maintenant`).

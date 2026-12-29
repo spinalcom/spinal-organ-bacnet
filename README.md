@@ -40,7 +40,7 @@ Optional variables:
 
 -   `LAUNCH_OWN_BACNET_SERVICE`: empty / `auto` (default): the first organ started on the machine hosts the BACnet service, the others connect to it; `false` / `client`: always connect to a separately installed `spinal-bacnet-service`. See [Several organs on the same machine](#several-organs-on-the-same-machine)
 -   `BACNET_SERVICE_TAKEOVER_DELAY_MS`: auto mode, delay before taking over the service of a stopped host organ (default: `5000`)
--   `BACNET_UNANSWERED_PROBE_MS`: delay between two Who-Is sent to the IP addresses of a unicast discovery that did not answer (default: `300000`, 5 min; `0` = never probe again)
+-   `BACNET_UNANSWERED_PROBE_MS`: delay between two Who-Is sent to the IP addresses of a unicast discovery that did not answer and that the integrator chose to watch from the Studio (default: `300000`, 5 min; `0` = never probe again)
 -   `BACNET_SERVICE_PORT`: BACnet service port (default: `47810`)
 -   `CLEAR_ORGAN_IF_NOT_COMPATIBLE`: `1`/`true` to reset the organ when data is incompatible
 -   `ADD_INDICATORS`: `1`/`true` to enable communication indicator controlpoints and history (disabled by default)
