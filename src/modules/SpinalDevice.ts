@@ -493,7 +493,7 @@ export class SpinalDevice extends EventEmitter {
 		const endpointToCreateFormatted = endpointsToCreate.map((el) => ({ type: el.type, instance: el.instance }));
 		const objectListDetails = await BacnetUtilities._getObjectDetail(this.device, endpointToCreateFormatted);
 
-		const childrenGroups = lodash.groupBy(lodash.flattenDeep(objectListDetails), function (item: any) {
+		const childrenGroups = lodash.groupBy(lodash.flattenDeep(objectListDetails as any[]), function (item: any) {
 			return item.type;
 		});
 		return childrenGroups;
@@ -525,6 +525,18 @@ export class SpinalDevice extends EventEmitter {
 			console.error(`[updateEndpoints] [${deviceName}] - Error updating endpoints for device due to "${(error as Error).message}"`);
 			return false;
 		}
+	}
+
+	/** Relit un seul point et met à jour le graphe. Renvoie la valeur lue, ou undefined si le point n'est pas dans le graphe (il n'est pas créé). */
+	public async refreshObject(type: string | number, instance: string | number): Promise<any> {
+		if (!this.device || !this._bmsDevice) return undefined;
+		const endpoints = await SpinalNetworkUtilities._getAllEndpointsInGraph(this._bmsDevice);
+		if (!endpoints[`${type}_${instance}`]) return undefined;
+
+		const values = await BacnetUtilities._getChildrenNewValue(this.device, [{ type, instance }]);
+		if (!values?.length) return undefined;
+		await SpinalNetworkUtilities.updateEndpointInGraph(this, values);
+		return values[0].currentValue;
 	}
 
 	private async _readMonitoredValues(children: IObjectId[]) {

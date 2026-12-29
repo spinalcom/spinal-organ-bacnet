@@ -2,6 +2,36 @@
 
 ## Non publié
 
+### Un seul service BACnet par machine, sans installation à part (mode « auto »)
+- `LAUNCH_OWN_BACNET_SERVICE` vide ou `auto` (par défaut ; `true` / `1` aussi) : le premier organ qui démarre héberge le service BACnet, les suivants s'y connectent. Le verrou est le port IPC du service (`BACNET_SERVICE_PORT`, TCP 47810) : deux organs qui démarrent ensemble sont départagés par le système. Un service installé à part reste prioritaire.
+- Relève : si l'organ hôte s'arrête, les autres perdent la connexion ; après `BACNET_SERVICE_TAKEOVER_DELAY_MS` (5 s par défaut) l'un d'eux reprend le service, les autres s'y reconnectent (`utilities/serviceElection.ts`).
+- `false` / `0` / `client` : toujours se connecter à un service installé à part (comportement précédent sans `LAUNCH_OWN_BACNET_SERVICE`).
+- Avant, `true` lançait un service sous un nom unique et l'organ échouait au démarrage si un service écoutait déjà.
+- Après chaque reconnexion au service (redémarré, ou repris par un autre organ), l'organ refait ses abonnements COV : ils étaient perdus jusqu'au redémarrage de la supervision.
+- Méthode Docker (un conteneur par organ, chacun avec son adresse IP sur le réseau BACnet) : `docker/`.
+- Tests : élection (démarrage simultané, ancien service bloqué, délai de reprise) et relève avec de vrais processus.
+
+### Règles de supervision et profils partagés entre automates identiques
+- **Règles de supervision du site** (`supervisionRules.ts`), enregistrées par le Studio sur le contexte des profils (`info.supervisionRules`).
+  - Un nouveau point d'un profil automatique prend la fréquence de la première règle qui correspond (nom contenant un texte, sans tenir compte de la casse ni des accents ; famille de types). Aucune règle ne correspond : non supervisé.
+  - La fréquence est mémorisée comme un réglage du point (`intervalOverride`). Les points déjà dans un profil ne changent pas.
+  - Sans règle, rien ne change : fréquences par famille, `BACNET_AUTO_PROFILE_INTERVALS`.
+- **Automates identiques** : à chaque récupération des variables (même ignorée car inchangée), l'organ pose sur l'automate la signature de ses objets (`info.objectSignature` : types, numéros et noms).
+- **Profil modèle** : un automate sans profil dont la signature est celle d'un profil marqué modèle dans le Studio (`info.template`, `info.templateSignature`) est lié à ce profil partagé, au lieu de recevoir son propre profil.
+
+
+### Inscription automatique dans le graphe
+- Au démarrage, l'organ ouvre le jumeau numérique (`DIGITAL_TWIN_PATH`, défaut `/__users__/admin/Digital twin`) et s'inscrit dans le contexte réseau `NETWORK_CONTEXT_NAME` (défaut « Bacnet Network context »), comme le bouton « Add Organ » du Studio.
+- Le contexte est créé (type `Network`) s'il n'existe pas. Un organ déjà inscrit n'est pas réinscrit, et ses autres rattachements sont conservés.
+- Jumeau numérique introuvable : l'organ s'arrête avec un message.
+- Contexte du même nom mais d'un autre type : message dans le journal, l'organ n'y est pas inscrit et démarre quand même.
+
+### Commandes plus rapides
+- Une commande part tout de suite. Avant, la file des commandes attendait 3 s (délai par défaut de `SpinalQueue`), et chaque nouvelle commande relançait cette attente.
+- Un point d'un automate supervisé est relu juste après sa commande (jusqu'à 4 lectures en 3 s, arrêt dès que la valeur demandée est lue), sans attendre le prochain passage de son intervalle. Un point absent du graphe n'est ni lu ni créé.
+- `HUB_CHANGE_DELAY_MS` (facultative) : délai de regroupement des changements avant leur envoi au Hub. Absente, rien ne change (250 ms). Une valeur plus basse confirme les commandes plus vite, avec plus de requêtes vers le Hub.
+- Tests : `SpinalPilot.test.cjs`, `SpinalMonitoring.test.cjs`.
+
 ### Unités des points
 - Correction : l'unité lue sur l'automate n'était pas enregistrée dans le graphe (le service la nomme `units`, l'organ lisait `unit`). Les points déjà créés la reçoivent à leur prochaine lecture.
 

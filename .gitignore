@@ -14,3 +14,7 @@ vpn
 !.envs/
 !.envs/index.js
 !.env copy
+
+# Docker : fichiers locaux (identifiants, adresses du site)
+docker/*.env
+docker/docker-compose.yml

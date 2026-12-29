@@ -22,7 +22,7 @@ declare class SpinalCov extends EventEmitter {
     static getInstance(): SpinalCov;
     startCovProcessing(): void;
     stopAllCovSubscriptions(): ICovData[];
-    restartAllCovSubscriptions(): void;
+    restartAllCovSubscriptions(reason?: string): void;
     /**
      * Abonnements COV d'un automate après un changement de profil : désabonne seulement les points retirés,
      * abonne seulement les points ajoutés, et garde la liste complète pour le routage des notifications.

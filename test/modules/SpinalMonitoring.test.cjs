@@ -361,3 +361,40 @@ test("démarrage : un automate arrêté pendant la création de ses points n'est
 	}
 });
 
+
+test("a commanded point is read again until it has the requested value", async () => {
+	const device = fakeDevice(7);
+	const reads = [];
+	const values = [20, 20, 22, 99];
+	device.refreshObject = async (type, instance) => {
+		reads.push([type, instance]);
+		return values[reads.length - 1];
+	};
+	monitoring.devices[7] = device;
+	const request = { deviceId: 1007, objectId: { type: 2, instance: 1 }, value: 22 };
+	await monitoring.refreshAfterWrite(request, [0, 1, 1, 1]);
+	assert.deepEqual(reads, [[2, 1], [2, 1], [2, 1]]);
+
+	reads.length = 0;
+	await monitoring.refreshAfterWrite({ ...request, value: 0, release: true }, [0, 1, 1]);
+	assert.equal(reads.length, 3, "a release has no known target");
+	assert.equal(monitoring._writeRefreshes.size, 0);
+});
+
+test("reading after a command: unknown device, read failure and newer command", async () => {
+	await monitoring.refreshAfterWrite({ deviceId: 9999, objectId: { type: 2, instance: 1 }, value: 1 }, [0]);
+	await monitoring.refreshAfterWrite({ id: 1 }, [0]);
+
+	const device = fakeDevice(8);
+	monitoring.devices[8] = device;
+	const request = (value) => ({ deviceId: 1008, objectId: { type: 2, instance: 1 }, value });
+	device.refreshObject = async () => {
+		throw new Error("timeout");
+	};
+	await monitoring.refreshAfterWrite(request(1), [0]);
+
+	let reads = 0;
+	device.refreshObject = async () => (reads++, 5);
+	await Promise.all([monitoring.refreshAfterWrite(request(1), [0, 20, 20]), monitoring.refreshAfterWrite(request(5), [0])]);
+	assert.equal(reads, 2, "the older command is no longer followed");
+});

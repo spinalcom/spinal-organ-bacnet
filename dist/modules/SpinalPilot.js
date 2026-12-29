@@ -38,9 +38,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.spinalPilot = void 0;
 const spinal_connector_service_1 = require("spinal-connector-service");
 const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"));
+const SpinalMonitoring_1 = require("./SpinalMonitoring");
+/** Une commande part tout de suite : le délai par défaut de SpinalQueue (3 s) sert à regrouper de gros lots. */
+const PILOT_DEBOUNCE_MS = 10;
 class SpinalPilot {
     constructor() {
-        this.queue = new spinal_connector_service_1.SpinalQueue();
+        this.queue = new spinal_connector_service_1.SpinalQueue(PILOT_DEBOUNCE_MS);
         this.isProcessing = false;
     }
     static getInstance() {
@@ -100,6 +103,9 @@ class SpinalPilot {
                 }
                 console.log("[_handlePilot] pilot success");
                 pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+                // relecture en arrière-plan : elle ne retarde ni la réponse, ni les commandes suivantes
+                for (const request of requests)
+                    void SpinalMonitoring_1.spinalMonitoring.refreshAfterWrite(request);
             }
             catch (error) {
                 console.error(`[_handlePilot] pilot failed due to: "${error.message}"`);

@@ -95,6 +95,8 @@ export declare class SpinalDevice extends EventEmitter {
     private generateNetworkEndpoints;
     private formatAndGroupEndpoints;
     updateEndpoints(interval: number): Promise<boolean>;
+    /** Relit un seul point et met à jour le graphe. Renvoie la valeur lue, ou undefined si le point n'est pas dans le graphe (il n'est pas créé). */
+    refreshObject(type: string | number, instance: string | number): Promise<any>;
     private _readMonitoredValues;
     shouldSaveTimeSeries(objectId?: IObjectId): TimeSeriesSaveMode;
     private _getDeviceTimeSeriesMode;

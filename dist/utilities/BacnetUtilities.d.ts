@@ -48,6 +48,11 @@ declare class BacnetUtilitiesClass {
     private _serverServiceName;
     private _reconnectPromise;
     private _reconnectTimer;
+    /** début de la coupure en cours (0 = connecté) */
+    private _disconnectedAt;
+    /** avant chaque tentative de reconnexion (mode « auto » : reprendre le service si plus personne ne l'héberge) */
+    private _beforeReconnect;
+    private _reconnectedListeners;
     private readonly _pending;
     private _connected;
     private _serviceInfo;
@@ -65,6 +70,9 @@ declare class BacnetUtilitiesClass {
      */
     private _handshake;
     private get _isProtocol2();
+    setBeforeReconnect(hook: ((disconnectedAt: number) => Promise<void>) | null): void;
+    /** après chaque reconnexion au service (qui a pu redémarrer, ou changer d'organ hôte) */
+    onReconnected(listener: () => void): void;
     private _attachIpcClientHandlers;
     private _reconnectToServer;
     private _connectToServer;

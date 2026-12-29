@@ -27,6 +27,11 @@ class SpinalCov extends events_1.default {
         this.itemMonitored = new Map();
         this._subscriptionOwnerByKey = new Map();
         this._listenEvents(); // start listening to messages from cov process
+        // service BACnet redémarré ou repris par un autre organ : il a perdu nos abonnements, on les refait
+        BacnetUtilities_1.default.onReconnected(() => {
+            if (this.itemMonitored.size)
+                this.restartAllCovSubscriptions("reconnexion au service BACnet");
+        });
         this.itemToWatchQueue.on("start", () => {
             const list = this.itemToWatchQueue.toArray();
             this.itemToWatchQueue.clear(); // clear queue to avoid duplicate processing
@@ -55,8 +60,8 @@ class SpinalCov extends events_1.default {
         this.addToStopCovQueue(allItems);
         return allItems;
     }
-    restartAllCovSubscriptions() {
-        console.log("[restartAllCovSubscriptions] [COV] - Restarting all COV subscriptions after client reset");
+    restartAllCovSubscriptions(reason = "client reset") {
+        console.log(`[restartAllCovSubscriptions] [COV] - Restarting all COV subscriptions after ${reason}`);
         const allItems = Array.from(this.itemMonitored.values());
         this.addToCovQueue(allItems);
         setTimeout(() => {

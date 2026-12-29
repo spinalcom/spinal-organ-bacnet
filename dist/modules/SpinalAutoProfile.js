@@ -37,6 +37,8 @@ exports.intervalKey = intervalKey;
 exports.autoProfileEnabled = autoProfileEnabled;
 exports.getProfileContext = getProfileContext;
 exports.readDeviceObjects = readDeviceObjects;
+exports.objectSignature = objectSignature;
+exports.findTemplateProfile = findTemplateProfile;
 exports.profileIntervalsOf = profileIntervalsOf;
 exports.syncDeviceProfile = syncDeviceProfile;
 exports.linkProfileToDevice = linkProfileToDevice;
@@ -58,6 +60,8 @@ const spinal_model_graph_1 = require("spinal-model-graph");
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
+const crypto_1 = require("crypto");
+const supervisionRules_1 = require("./supervisionRules");
 /** Types d'objets repris dans un profil (noms compatibles avec ProfileManager et le plugin device profile) */
 exports.PROFILE_OBJECT_TYPES = {
     0: { group: "Analog Input", groupType: "analogInputs", groupRel: "hasAnalogInputs", itemType: "analogInput", itemRel: "hasAnalogInput", category: "inputs" },
@@ -191,6 +195,35 @@ function readDeviceObjects(deviceNode) {
         return objects;
     });
 }
+/**
+ * Signature des objets d'un automate (types, numéros et noms) : deux automates de même signature sont identiques.
+ * "" si l'automate n'a aucun objet.
+ */
+function objectSignature(objects) {
+    const lines = Array.from(new Set(objects.map((o) => `${o.typeId}_${o.instance}:${o.name || ""}`))).sort();
+    if (!lines.length)
+        return "";
+    return (0, crypto_1.createHash)("sha1").update(lines.join("\n")).digest("hex");
+}
+/**
+ * Profil marqué « modèle pour les automates identiques » dans le Studio (`info.template`), dont la signature
+ * (`info.templateSignature`) est celle donnée.
+ */
+function findTemplateProfile(context, signature) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a, _b;
+        if (!signature)
+            return undefined;
+        for (const root of yield context.getChildren([PROFILE_TO_DEVICE])) {
+            for (const profile of yield root.getChildren([PROFILE_TO_PART])) {
+                const info = profile.info;
+                if (((_a = info.template) === null || _a === void 0 ? void 0 : _a.get()) && ((_b = info.templateSignature) === null || _b === void 0 ? void 0 : _b.get()) === signature)
+                    return profile;
+            }
+        }
+        return undefined;
+    });
+}
 function profileIntervalsOf(profile) {
     var _a;
     const raw = (_a = profile.info.autoIntervals) === null || _a === void 0 ? void 0 : _a.get();
@@ -282,21 +315,35 @@ function placeInInterval(item, target, structure, context) {
  */
 function syncDeviceProfile(graph, deviceNode, link, objects) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         const result = { action: "unchanged", added: 0, renamed: 0, moved: 0 };
+        objects = (objects || (yield readDeviceObjects(deviceNode))).filter((o) => exports.PROFILE_OBJECT_TYPES[o.typeId] && o.instance >= 0);
+        // signature des objets : le Studio regroupe les automates identiques
+        const signature = objectSignature(objects);
+        if (signature && ((_a = deviceNode.info.objectSignature) === null || _a === void 0 ? void 0 : _a.get()) !== signature)
+            setInfo(deviceNode, "objectSignature", signature);
         const linked = yield firstChild(deviceNode, AUTOMATE_TO_PROFILE);
-        if (linked && !((_a = linked.info.autoProfile) === null || _a === void 0 ? void 0 : _a.get()))
+        if (linked && !((_b = linked.info.autoProfile) === null || _b === void 0 ? void 0 : _b.get()))
             return Object.assign(Object.assign({}, result), { action: "manual", profile: linked });
         // profil automatique d'un autre automate, lié aussi à celui-ci depuis le Studio : il suit les objets de son automate
         // d'origine ; le mettre à jour d'après celui-ci retirerait de la supervision les objets que l'autre est seul à avoir
-        const owner = (_c = (_b = linked === null || linked === void 0 ? void 0 : linked.info) === null || _b === void 0 ? void 0 : _b.sourceDevice) === null || _c === void 0 ? void 0 : _c.get();
+        const owner = (_d = (_c = linked === null || linked === void 0 ? void 0 : linked.info) === null || _c === void 0 ? void 0 : _c.sourceDevice) === null || _d === void 0 ? void 0 : _d.get();
         if (linked && owner && owner !== deviceNode.getId().get())
             return Object.assign(Object.assign({}, result), { action: "manual", profile: linked });
-        objects = (objects || (yield readDeviceObjects(deviceNode))).filter((o) => exports.PROFILE_OBJECT_TYPES[o.typeId] && o.instance >= 0);
         if (!linked && objects.length === 0)
             return Object.assign(Object.assign({}, result), { action: "empty" });
         const context = yield getProfileContext(graph);
         let profile = linked;
+        if (!profile) {
+            // automate identique à un automate dont le profil est le modèle : il partage ce profil
+            const template = yield findTemplateProfile(context, signature);
+            if (template) {
+                yield link(template);
+                return Object.assign(Object.assign({}, result), { action: "shared", profile: template });
+            }
+        }
+        // règles de supervision du site : fréquence des nouveaux points
+        const rules = (0, supervisionRules_1.readRules)(context);
         if (!profile) {
             const name = `${deviceNode.getName().get() || "Automate"} – profil auto`;
             profile = yield createProfileSkeleton(name, deviceNode, context, exports.DEFAULT_PROFILE_INTERVALS);
@@ -326,8 +373,10 @@ function syncDeviceProfile(graph, deviceNode, link, objects) {
             const name = object.name || `${def.itemType}${object.instance}`;
             const existing = structure.items.get(key);
             // réglage fait point par point dans le Studio (`intervalOverride`), sinon intervalle de la famille
-            const override = existing && ((_d = existing.node.info.intervalOverride) === null || _d === void 0 ? void 0 : _d.get());
-            const target = yield intervalNode(override ? override : intervals[def.category]);
+            const override = existing && ((_e = existing.node.info.intervalOverride) === null || _e === void 0 ? void 0 : _e.get());
+            // nouveau point avec des règles : fréquence de la règle, mémorisée comme un réglage du point
+            const ruleKey = !existing && rules ? (0, supervisionRules_1.ruleIntervalFor)(rules, { category: def.category, name }) : "";
+            const target = yield intervalNode(ruleKey || (override ? override : intervals[def.category]));
             if (!existing) {
                 let group = structure.groups.get(object.typeId);
                 if (!group) {
@@ -336,12 +385,14 @@ function syncDeviceProfile(graph, deviceNode, link, objects) {
                 }
                 const item = yield addChild(group, new spinal_model_graph_1.SpinalNode(name, def.itemType), def.itemRel, context);
                 yield setAttributes(item, "default", { IDX: object.instance - 1, NAME: name, type: def.itemType, typeId: object.typeId });
+                if (ruleKey)
+                    setInfo(item, "intervalOverride", ruleKey);
                 yield target.addChildInContext(item, "hasIntervalTime", PTR, context);
                 structure.items.set(key, { node: item, typeId: object.typeId, instance: object.instance });
                 result.added++;
                 continue;
             }
-            if ((_e = existing.node.info.absent) === null || _e === void 0 ? void 0 : _e.get()) {
+            if ((_f = existing.node.info.absent) === null || _f === void 0 ? void 0 : _f.get()) {
                 setInfo(existing.node, "absent", false); // objet revenu sur l'automate
                 result.renamed++;
             }
@@ -357,7 +408,7 @@ function syncDeviceProfile(graph, deviceNode, link, objects) {
         for (const [key, item] of structure.items) {
             if (present.has(key))
                 continue;
-            if (!((_f = item.node.info.absent) === null || _f === void 0 ? void 0 : _f.get()))
+            if (!((_g = item.node.info.absent) === null || _g === void 0 ? void 0 : _g.get()))
                 setInfo(item.node, "absent", true);
             if (yield placeInInterval(item.node, yield intervalNode(0), structure, context))
                 result.moved++;
@@ -368,7 +419,7 @@ function syncDeviceProfile(graph, deviceNode, link, objects) {
             result.action = "updated";
         if (result.action !== "unchanged") {
             // ProfileManager surveille cette date : la supervision en cours prend en compte le profil modifié
-            (_g = profile.info.directModificationDate) === null || _g === void 0 ? void 0 : _g.set(Date.now());
+            (_h = profile.info.directModificationDate) === null || _h === void 0 ? void 0 : _h.set(Date.now());
         }
         return result;
     });

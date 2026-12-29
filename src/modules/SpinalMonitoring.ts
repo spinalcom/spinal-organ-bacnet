@@ -38,6 +38,8 @@ type priorityQueueElementType = { interval: number; priority: number };
 type resolveCallback = (device: SpinalDevice) => void;
 
 const DEVICE_UPDATE_CONCURRENCY = 4;
+/** relectures d'un point commandé : tout de suite, puis tant que la valeur n'est pas celle demandée */
+const REFRESH_AFTER_WRITE_MS = [0, 500, 1000, 1500];
 
 class SpinalMonitoring {
 	private queue: SpinalQueue<SpinalListenerModel> = new SpinalQueue();
@@ -56,6 +58,8 @@ class SpinalMonitoring {
 	private _isProcessingEndpointCreation = false;
 	private _profileReloads: Map<string | number, Promise<void>> = new Map();
 	private _runningIntervals: Set<number> = new Set(); // intervalles en cours de lecture : remis en file à la fin
+
+	private _writeRefreshes: Map<string, symbol> = new Map(); // dernière commande de chaque point : elle seule est suivie
 
 	private static instance: SpinalMonitoring;
 
@@ -134,6 +138,37 @@ class SpinalMonitoring {
 
 		const polled = pollItems.reduce((sum, el) => sum + (el.children?.length || 0), 0);
 		console.log(`[reloadDeviceProfile] ${device.Name} - profile applied: ${polled} polled point(s) in ${pollItems.length} interval(s), ${covItems.length} COV (+${added.length} / -${removed.length})`);
+	}
+
+	/**
+	 * Relit un point juste après sa commande, sans attendre le prochain passage de son intervalle.
+	 * Sans effet si l'automate n'est pas supervisé ou si le point n'est pas dans le graphe. Ne lève jamais d'erreur : la lecture périodique reste active.
+	 */
+	public async refreshAfterWrite(request: any, delays: number[] = REFRESH_AFTER_WRITE_MS): Promise<void> {
+		const objectId = request?.objectId;
+		if (!objectId || typeof request.deviceId === "undefined") return;
+		const device = Object.values(this.devices).find((el) => el?.device?.deviceId == request.deviceId);
+		if (!device) return;
+
+		const key = `${request.deviceId}_${objectId.type}_${objectId.instance}`;
+		const token = Symbol(key);
+		this._writeRefreshes.set(key, token);
+		// après une relâche, la valeur à venir est inconnue : toutes les relectures sont faites
+		const target = request.release === true || request.value === null ? null : Number(request.value);
+
+		try {
+			for (const delay of delays) {
+				if (delay) await this.waitFct(delay);
+				if (this._writeRefreshes.get(key) !== token || this.devices[device.Id as string | number] !== device) return;
+				const value = await device.refreshObject(objectId.type, objectId.instance);
+				if (typeof value === "undefined") return;
+				if (target !== null && Math.abs(Number(value) - target) < 1e-3) return;
+			}
+		} catch (error) {
+			console.error(`[refreshAfterWrite] [${device.Name}]`, error);
+		} finally {
+			if (this._writeRefreshes.get(key) === token) this._writeRefreshes.delete(key);
+		}
 	}
 
 	/** points du profil : tous, ceux en COV et les intervalles de lecture périodique */

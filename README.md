@@ -38,7 +38,8 @@ Required variables:
 
 Optional variables:
 
--   `LAUNCH_OWN_BACNET_SERVICE`: `1`/`true` to launch a local BACnet service
+-   `LAUNCH_OWN_BACNET_SERVICE`: empty / `auto` (default): the first organ started on the machine hosts the BACnet service, the others connect to it; `false` / `client`: always connect to a separately installed `spinal-bacnet-service`. See [Several organs on the same machine](#several-organs-on-the-same-machine)
+-   `BACNET_SERVICE_TAKEOVER_DELAY_MS`: auto mode, delay before taking over the service of a stopped host organ (default: `5000`)
 -   `BACNET_SERVICE_PORT`: BACnet service port (default: `47810`)
 -   `CLEAR_ORGAN_IF_NOT_COMPATIBLE`: `1`/`true` to reset the organ when data is incompatible
 -   `ADD_INDICATORS`: `1`/`true` to enable communication indicator controlpoints and history (disabled by default)
@@ -84,6 +85,35 @@ npm run start
 ```bash
 npm run pm2
 ```
+
+### Several organs on the same machine
+
+Only one program per machine may use the BACnet port (UDP `47808`). Many devices always answer on `47808`, whatever port
+the request came from; when two programs open it, the system hands each answer to only one of them and the other one's
+reads fail with `ERR_TIMEOUT`. Changing `BACNET_PORT` does not help with those devices.
+
+**Auto mode (default, nothing to install).** The BACnet service listens to the organs on a local TCP port
+(`BACNET_SERVICE_PORT`, `47810`), which only one program can open: it acts as a lock.
+
+-   The first organ started hosts the service; the next ones connect to it (`[bacnet service] …` line at startup).
+-   If the host organ stops, the others lose the connection; after `BACNET_SERVICE_TAKEOVER_DELAY_MS` (5 s) one of them
+    takes the service over, the others reconnect to it, and every organ subscribes its COV points again.
+-   A separately installed `spinal-bacnet-service` keeps priority: it already holds the port.
+-   All organs must use the same `BACNET_SERVICE_PORT` and a different `ORGAN_NAME`.
+-   Limits: the host organ carries the BACnet traffic of all organs; the service version is the host organ's one;
+    a write in progress during a takeover fails.
+
+**Separately installed service.** Run one `spinal-bacnet-service` (for example with PM2) and set
+`LAUNCH_OWN_BACNET_SERVICE=false` in every organ. Recommended while developing the service: in auto mode, an organ may
+take the port while the service restarts (`npm run build`), and the service then refuses to start.
+
+**Docker (one IP address per container).** Each container has its own address on the BACnet network, so each one can
+run its own service: see [docker/README.md](docker/README.md).
+
+The service keeps one queue per organ, cancels an organ's pending requests when it disconnects, and shares COV
+subscriptions: an organ that unsubscribes or disconnects does not stop the notifications of the others. Its limits
+(`BACNET_SERVICE_MAX_CONCURRENT`, …) apply to all organs together. The service logs an `[ATTENTION]` message when
+another program also opens its BACnet port.
 
 ## Main structure
 

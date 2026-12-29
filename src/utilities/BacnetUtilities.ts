@@ -149,6 +149,11 @@ class BacnetUtilitiesClass {
 	private _serverServiceName: string = "";
 	private _reconnectPromise: Promise<void> | null = null;
 	private _reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	/** début de la coupure en cours (0 = connecté) */
+	private _disconnectedAt = 0;
+	/** avant chaque tentative de reconnexion (mode « auto » : reprendre le service si plus personne ne l'héberge) */
+	private _beforeReconnect: ((disconnectedAt: number) => Promise<void>) | null = null;
+	private _reconnectedListeners: Array<() => void> = [];
 	private readonly _pending = new Map<string, PendingRequest>();
 	private _connected = false;
 	private _serviceInfo: BacnetServiceInfo = { protocol: 1, version: "unknown", capabilities: [] };
@@ -211,10 +216,20 @@ class BacnetUtilitiesClass {
 		return this._serviceInfo.protocol >= 2;
 	}
 
+	public setBeforeReconnect(hook: ((disconnectedAt: number) => Promise<void>) | null): void {
+		this._beforeReconnect = hook;
+	}
+
+	/** après chaque reconnexion au service (qui a pu redémarrer, ou changer d'organ hôte) */
+	public onReconnected(listener: () => void): void {
+		this._reconnectedListeners.push(listener);
+	}
+
 	private _attachIpcClientHandlers(client: IpcClient, port: number): void {
 		client.on("disconnect", () => {
 			if (this._ipcClient !== client) return;
 			this._connected = false;
+			if (!this._disconnectedAt) this._disconnectedAt = Date.now();
 			this._onServiceDisconnected(client);
 			void this._reconnectToServer(port);
 		});
@@ -227,7 +242,9 @@ class BacnetUtilitiesClass {
 	private _reconnectToServer(port: number): Promise<void> {
 		if (this._reconnectPromise) return this._reconnectPromise;
 
-		this._reconnectPromise = this._connectToServer(port)
+		const before = this._beforeReconnect ? this._beforeReconnect(this._disconnectedAt || Date.now()) : Promise.resolve();
+		this._reconnectPromise = before
+			.then(() => this._connectToServer(port))
 			.then((client) => {
 				if (this._reconnectTimer) {
 					clearTimeout(this._reconnectTimer);
@@ -236,8 +253,18 @@ class BacnetUtilitiesClass {
 				this._connected = true;
 				this._attachIpcClientHandlers(client, port);
 				console.log("[thenCallback] reconnected to BACnet service using port", port);
+				this._disconnectedAt = 0;
 				// le service a pu être redémarré (et mis à jour) : on refait la poignée de main puis on renvoie les lectures en attente
-				return this._handshake().then(() => this._resendAfterReconnect());
+				return this._handshake().then(() => {
+					this._resendAfterReconnect();
+					for (const listener of this._reconnectedListeners) {
+						try {
+							listener();
+						} catch (error) {
+							console.error("[reconnect] listener failed", error);
+						}
+					}
+				});
 			})
 			.catch((error: unknown) => {
 				console.error("[catchCallback] Failed to reconnect to BACnet service", error);

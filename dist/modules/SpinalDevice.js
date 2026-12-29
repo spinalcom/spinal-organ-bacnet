@@ -521,6 +521,21 @@ class SpinalDevice extends events_1.EventEmitter {
             }
         });
     }
+    /** Relit un seul point et met à jour le graphe. Renvoie la valeur lue, ou undefined si le point n'est pas dans le graphe (il n'est pas créé). */
+    refreshObject(type, instance) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (!this.device || !this._bmsDevice)
+                return undefined;
+            const endpoints = yield SpinalNetworkUtilities_1.SpinalNetworkUtilities._getAllEndpointsInGraph(this._bmsDevice);
+            if (!endpoints[`${type}_${instance}`])
+                return undefined;
+            const values = yield BacnetUtilities_1.BacnetUtilities._getChildrenNewValue(this.device, [{ type, instance }]);
+            if (!(values === null || values === void 0 ? void 0 : values.length))
+                return undefined;
+            yield SpinalNetworkUtilities_1.SpinalNetworkUtilities.updateEndpointInGraph(this, values);
+            return values[0].currentValue;
+        });
+    }
     _readMonitoredValues(children) {
         return __awaiter(this, void 0, void 0, function* () {
             if (!this.isIndicatorEnabled("bacnet"))

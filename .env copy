@@ -8,6 +8,12 @@ PORT=XXX
 
 
 ORGAN_FOLDER_PATH=XXX
+
+# Jumeau numérique où l'organ s'inscrit automatiquement ; défaut : /__users__/admin/Digital twin.
+# S'il est introuvable, l'organ s'arrête.
+DIGITAL_TWIN_PATH=XXX
+# Contexte réseau (type Network) où l'organ s'inscrit, créé s'il n'existe pas ; défaut : Bacnet Network context.
+NETWORK_CONTEXT_NAME=XXX
 BACNET_PRIORITY=XXX
 
 # Avec 1/true, efface les donnees de l organ si leur format est incompatible (operation destructive).
@@ -16,8 +22,14 @@ CLEAR_ORGAN_IF_NOT_COMPATIBLE=XXX
 
 
 
-# Avec 1/true, lance un service BACnet local ; sinon, se connecte au service configure.
+# Service BACnet : un seul par machine.
+#   vide / auto (par defaut) : le premier organ qui demarre heberge le service, les suivants s'y connectent ;
+#                               si l'organ hote s'arrete, un autre reprend le service.
+#   false / client           : se connecte toujours a un service installe a part (spinal-bacnet-service).
 LAUNCH_OWN_BACNET_SERVICE=XXX
+
+# Mode auto : delai (ms) avant de reprendre le service d'un organ hote disparu ; valeur par defaut : 5000.
+BACNET_SERVICE_TAKEOVER_DELAY_MS=XXX
 
 # Port du service BACnet local ; valeur par defaut : 47810.
 BACNET_SERVICE_PORT=XXX

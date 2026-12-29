@@ -1,0 +1,11 @@
+node_modules
+dist
+logs
+db
+.git
+.vscode
+.env*
+.envs
+docker/*.env
+docker/docker-compose.yml
+vpn

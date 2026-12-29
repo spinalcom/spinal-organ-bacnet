@@ -37,6 +37,8 @@ import { launchBacnetService, SERVICE_NAME } from "spinal-bacnet-service";
 import { clearOrgan } from "./utilities/clearOrgan";
 
 import { getConfig } from "./config";
+import { DigitalTwinNotFoundError, loadDigitalTwin, registerOrganInNetworkContext, registrationSettings } from "./utilities/organRegistration";
+import { ensureServiceAvailable, serviceModeOf, takeoverDelayOf } from "./utilities/serviceElection";
 
 configureLogging();
 
@@ -44,6 +46,11 @@ configureLogging();
 
 //// Load environment variables for the organ configuration
 const { protocol, host, port, userId, password, path, name } = getConfig()?.spinalConnector;
+
+// Délai de regroupement des changements avant leur envoi au Hub (250 ms par défaut dans la bibliothèque) :
+// plus court, une commande est confirmée plus vite, au prix de plus de requêtes vers le Hub.
+const hubChangeDelay = Number(process.env.HUB_CHANGE_DELAY_MS);
+if (hubChangeDelay > 0) Object.assign(FileSystem, { change_delay: hubChangeDelay, change_max_delay: Math.min(1000, hubChangeDelay * 4) });
 
 const url = `${protocol}://${userId}:${password}@${host}:${port}/`;
 const connect = spinalCore.connect(url);
@@ -77,16 +84,37 @@ spinalConnectorService
 			}
 		}
 
+		// inscription automatique de l'organ dans son contexte réseau (comme « Add Organ » dans le Studio)
+		const { digitalTwinPath, contextName } = registrationSettings();
+		const graph = await loadDigitalTwin(connect, digitalTwinPath); // jumeau introuvable : l'organ s'arrête
+		try {
+			const { contextCreated, linked } = await registerOrganInNetworkContext(graph, organModel, contextName);
+			const what = linked ? "organ inscrit" : "organ déjà inscrit";
+			console.log(`[registration] ${what} dans le contexte « ${contextName} »${contextCreated ? " (contexte créé)" : ""}`);
+		} catch (error) {
+			console.error(`[registration] ${error.message || error}`);
+		}
+
 		const bacnetServicePort = process.env.BACNET_SERVICE_PORT?.trim() || "47810";
-		const launchItOwnService = process.env.LAUNCH_OWN_BACNET_SERVICE?.trim() == "1" || process.env.LAUNCH_OWN_BACNET_SERVICE?.trim() == "true";
+		const serverServiceName = SERVICE_NAME;
 
-		let serverServiceName = SERVICE_NAME;
-
-		if (launchItOwnService) {
-			serverServiceName = `spinal-bacnet-service_${Date.now()}`;
-			await launchBacnetService(Number(bacnetServicePort), serverServiceName);
-			console.log(`[thenCallback] Own BACnet service launched with name ${serverServiceName}`);
-		} // launch the bacnet servicee
+		// mode « auto » (par défaut) : un seul service BACnet par machine, hébergé par le premier organ qui démarre
+		if (serviceModeOf(process.env.LAUNCH_OWN_BACNET_SERVICE) === "auto") {
+			const servicePort = Number(bacnetServicePort);
+			const launch = (p: number) => launchBacnetService(p, serverServiceName);
+			const role = await ensureServiceAvailable(servicePort, launch, { log: console.warn });
+			console.log(
+				role === "hosted"
+					? `[bacnet service] service BACnet hébergé par cet organ (port ${servicePort}) : les autres organs de la machine s'y connectent`
+					: `[bacnet service] connecté au service BACnet déjà présent sur la machine (port ${servicePort})`,
+			);
+			// relève : si l'organ hôte s'arrête, l'un des organs restants reprend le service
+			const takeoverDelayMs = takeoverDelayOf(process.env.BACNET_SERVICE_TAKEOVER_DELAY_MS);
+			BacnetUtilities.setBeforeReconnect(async (since) => {
+				const newRole = await ensureServiceAvailable(servicePort, launch, { since, takeoverDelayMs, log: console.warn });
+				if (newRole === "hosted") console.log(`[bacnet service] relève : service BACnet repris par cet organ (port ${servicePort})`);
+			});
+		}
 
 		const clientServiceName = process.env.ORGAN_NAME || `spinal-organ-bacnet_${Date.now()}`;
 		await BacnetUtilities.initAndConnect(clientServiceName, serverServiceName, Number(bacnetServicePort)); // initialize and connect to the bacnet server
@@ -111,5 +139,9 @@ spinalConnectorService
 		if ((organModel as any).bacnetAssistant) (organModel as any).rem_attr("bacnetAssistant");
 	})
 	.catch((err) => {
+		if (err instanceof DigitalTwinNotFoundError) {
+			console.error(`[startup] ${err.message} Arrêt de l'organ.`);
+			process.exit(1);
+		}
 		console.error("[catchCallback] Error", err);
 	});

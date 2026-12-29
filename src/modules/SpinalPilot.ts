@@ -26,6 +26,10 @@ import { SpinalQueue, PILOT_STATES } from "spinal-connector-service";
 import { IRequest, SpinalPilotModel } from "spinal-model-bacnet";
 
 import BacnetUtilities from "../utilities/BacnetUtilities";
+import { spinalMonitoring } from "./SpinalMonitoring";
+
+/** Une commande part tout de suite : le délai par défaut de SpinalQueue (3 s) sert à regrouper de gros lots. */
+const PILOT_DEBOUNCE_MS = 10;
 
 // the write priority is optional and not declared in IRequest
 interface IPilotRequest extends IRequest {
@@ -33,7 +37,7 @@ interface IPilotRequest extends IRequest {
 }
 
 class SpinalPilot {
-	private queue: SpinalQueue<SpinalPilotModel> = new SpinalQueue();
+	private queue: SpinalQueue<SpinalPilotModel> = new SpinalQueue(PILOT_DEBOUNCE_MS);
 	private isProcessing: boolean = false;
 	private static instance: SpinalPilot;
 
@@ -102,6 +106,8 @@ class SpinalPilot {
 			console.log("[_handlePilot] pilot success");
 
 			pilot.changeState(PILOT_STATES.success);
+			// relecture en arrière-plan : elle ne retarde ni la réponse, ni les commandes suivantes
+			for (const request of requests) void spinalMonitoring.refreshAfterWrite(request);
 		} catch (error: any) {
 			console.error(`[_handlePilot] pilot failed due to: "${error.message}"`);
 			pilot.changeState(PILOT_STATES.error);

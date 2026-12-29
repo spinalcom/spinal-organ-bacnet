@@ -30,6 +30,10 @@ class SpinalCov extends EventEmitter {
 		super();
 
 		this._listenEvents(); // start listening to messages from cov process
+		// service BACnet redémarré ou repris par un autre organ : il a perdu nos abonnements, on les refait
+		BacnetUtilities.onReconnected(() => {
+			if (this.itemMonitored.size) this.restartAllCovSubscriptions("reconnexion au service BACnet");
+		});
 
 		this.itemToWatchQueue.on("start", () => {
 			const list = this.itemToWatchQueue.toArray();
@@ -63,8 +67,8 @@ class SpinalCov extends EventEmitter {
 		return allItems;
 	}
 
-	public restartAllCovSubscriptions() {
-		console.log("[restartAllCovSubscriptions] [COV] - Restarting all COV subscriptions after client reset");
+	public restartAllCovSubscriptions(reason = "client reset") {
+		console.log(`[restartAllCovSubscriptions] [COV] - Restarting all COV subscriptions after ${reason}`);
 		const allItems = Array.from(this.itemMonitored.values());
 		this.addToCovQueue(allItems as ICovData[]);
 

@@ -43,6 +43,8 @@ const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
 const profileManager_1 = __importDefault(require("../utilities/profileManager"));
 const BacnetUtilities_1 = require("../utilities/BacnetUtilities");
 const DEVICE_UPDATE_CONCURRENCY = 4;
+/** relectures d'un point commandé : tout de suite, puis tant que la valeur n'est pas celle demandée */
+const REFRESH_AFTER_WRITE_MS = [0, 500, 1000, 1500];
 class SpinalMonitoring {
     constructor() {
         this.queue = new spinal_connector_service_1.SpinalQueue();
@@ -61,6 +63,7 @@ class SpinalMonitoring {
         this._isProcessingEndpointCreation = false;
         this._profileReloads = new Map();
         this._runningIntervals = new Set(); // intervalles en cours de lecture : remis en file à la fin
+        this._writeRefreshes = new Map(); // dernière commande de chaque point : elle seule est suivie
     }
     static getInstance() {
         if (!this.instance) {
@@ -131,6 +134,45 @@ class SpinalMonitoring {
             void this._addToEndpointCreationQueue(device, children); // déjà supervisé : pas besoin d'attendre la création
             const polled = pollItems.reduce((sum, el) => { var _a; return sum + (((_a = el.children) === null || _a === void 0 ? void 0 : _a.length) || 0); }, 0);
             console.log(`[reloadDeviceProfile] ${device.Name} - profile applied: ${polled} polled point(s) in ${pollItems.length} interval(s), ${covItems.length} COV (+${added.length} / -${removed.length})`);
+        });
+    }
+    /**
+     * Relit un point juste après sa commande, sans attendre le prochain passage de son intervalle.
+     * Sans effet si l'automate n'est pas supervisé ou si le point n'est pas dans le graphe. Ne lève jamais d'erreur : la lecture périodique reste active.
+     */
+    refreshAfterWrite(request_1) {
+        return __awaiter(this, arguments, void 0, function* (request, delays = REFRESH_AFTER_WRITE_MS) {
+            const objectId = request === null || request === void 0 ? void 0 : request.objectId;
+            if (!objectId || typeof request.deviceId === "undefined")
+                return;
+            const device = Object.values(this.devices).find((el) => { var _a; return ((_a = el === null || el === void 0 ? void 0 : el.device) === null || _a === void 0 ? void 0 : _a.deviceId) == request.deviceId; });
+            if (!device)
+                return;
+            const key = `${request.deviceId}_${objectId.type}_${objectId.instance}`;
+            const token = Symbol(key);
+            this._writeRefreshes.set(key, token);
+            // après une relâche, la valeur à venir est inconnue : toutes les relectures sont faites
+            const target = request.release === true || request.value === null ? null : Number(request.value);
+            try {
+                for (const delay of delays) {
+                    if (delay)
+                        yield this.waitFct(delay);
+                    if (this._writeRefreshes.get(key) !== token || this.devices[device.Id] !== device)
+                        return;
+                    const value = yield device.refreshObject(objectId.type, objectId.instance);
+                    if (typeof value === "undefined")
+                        return;
+                    if (target !== null && Math.abs(Number(value) - target) < 1e-3)
+                        return;
+                }
+            }
+            catch (error) {
+                console.error(`[refreshAfterWrite] [${device.Name}]`, error);
+            }
+            finally {
+                if (this._writeRefreshes.get(key) === token)
+                    this._writeRefreshes.delete(key);
+            }
         });
     }
     /** points du profil : tous, ceux en COV et les intervalles de lecture périodique */

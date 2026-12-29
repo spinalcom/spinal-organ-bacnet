@@ -40,6 +40,8 @@ import { SpinalContext, SpinalGraph, SpinalNode, SPINAL_RELATION_PTR_LST_TYPE, S
 import { SpinalGraphService } from "spinal-env-viewer-graph-service";
 import { serviceDocumentation } from "spinal-env-viewer-plugin-documentation-service";
 import { SpinalBmsEndpoint, SpinalBmsEndpointGroup } from "spinal-model-bmsnetwork";
+import { createHash } from "crypto";
+import { readRules, ruleIntervalFor } from "./supervisionRules";
 
 export type ProfileCategory = "inputs" | "outputs" | "values" | "others";
 
@@ -122,7 +124,8 @@ export interface DeviceObject {
 }
 
 export interface AutoProfileResult {
-	action: "created" | "updated" | "unchanged" | "manual" | "empty";
+	/** shared : lié au profil modèle d'automates identiques (voir `template`) */
+	action: "created" | "updated" | "unchanged" | "manual" | "empty" | "shared";
 	profile?: SpinalNode;
 	added: number;
 	renamed: number;
@@ -195,6 +198,31 @@ export async function readDeviceObjects(deviceNode: SpinalNode): Promise<DeviceO
 	for (const group of groups) (await group.getChildren([SpinalBmsEndpoint.relationName])).forEach(add);
 	(await deviceNode.getChildren([SpinalBmsEndpoint.relationName])).forEach(add);
 	return objects;
+}
+
+/**
+ * Signature des objets d'un automate (types, numéros et noms) : deux automates de même signature sont identiques.
+ * "" si l'automate n'a aucun objet.
+ */
+export function objectSignature(objects: DeviceObject[]): string {
+	const lines = Array.from(new Set(objects.map((o) => `${o.typeId}_${o.instance}:${o.name || ""}`))).sort();
+	if (!lines.length) return "";
+	return createHash("sha1").update(lines.join("\n")).digest("hex");
+}
+
+/**
+ * Profil marqué « modèle pour les automates identiques » dans le Studio (`info.template`), dont la signature
+ * (`info.templateSignature`) est celle donnée.
+ */
+export async function findTemplateProfile(context: SpinalContext, signature: string): Promise<SpinalNode | undefined> {
+	if (!signature) return undefined;
+	for (const root of await context.getChildren([PROFILE_TO_DEVICE])) {
+		for (const profile of await root.getChildren([PROFILE_TO_PART])) {
+			const info: any = profile.info;
+			if (info.template?.get() && info.templateSignature?.get() === signature) return profile;
+		}
+	}
+	return undefined;
 }
 
 export function profileIntervalsOf(profile: SpinalNode): Record<ProfileCategory, SupervisionInterval> {
@@ -297,6 +325,11 @@ export async function syncDeviceProfile(
 	objects?: DeviceObject[],
 ): Promise<AutoProfileResult> {
 	const result: AutoProfileResult = { action: "unchanged", added: 0, renamed: 0, moved: 0 };
+	objects = (objects || (await readDeviceObjects(deviceNode))).filter((o) => PROFILE_OBJECT_TYPES[o.typeId] && o.instance >= 0);
+	// signature des objets : le Studio regroupe les automates identiques
+	const signature = objectSignature(objects);
+	if (signature && (deviceNode.info as any).objectSignature?.get() !== signature) setInfo(deviceNode, "objectSignature", signature);
+
 	const linked = await firstChild(deviceNode, AUTOMATE_TO_PROFILE);
 	if (linked && !(linked.info as any).autoProfile?.get()) return { ...result, action: "manual", profile: linked };
 	// profil automatique d'un autre automate, lié aussi à celui-ci depuis le Studio : il suit les objets de son automate
@@ -304,11 +337,20 @@ export async function syncDeviceProfile(
 	const owner = (linked?.info as any)?.sourceDevice?.get();
 	if (linked && owner && owner !== deviceNode.getId().get()) return { ...result, action: "manual", profile: linked };
 
-	objects = (objects || (await readDeviceObjects(deviceNode))).filter((o) => PROFILE_OBJECT_TYPES[o.typeId] && o.instance >= 0);
 	if (!linked && objects.length === 0) return { ...result, action: "empty" };
 
 	const context = await getProfileContext(graph);
 	let profile = linked;
+	if (!profile) {
+		// automate identique à un automate dont le profil est le modèle : il partage ce profil
+		const template = await findTemplateProfile(context, signature);
+		if (template) {
+			await link(template);
+			return { ...result, action: "shared", profile: template };
+		}
+	}
+	// règles de supervision du site : fréquence des nouveaux points
+	const rules = readRules(context as any);
 	if (!profile) {
 		const name = `${deviceNode.getName().get() || "Automate"} – profil auto`;
 		profile = await createProfileSkeleton(name, deviceNode, context, DEFAULT_PROFILE_INTERVALS);
@@ -339,7 +381,9 @@ export async function syncDeviceProfile(
 		const existing = structure.items.get(key);
 		// réglage fait point par point dans le Studio (`intervalOverride`), sinon intervalle de la famille
 		const override = existing && (existing.node.info as any).intervalOverride?.get();
-		const target = await intervalNode(override ? override : intervals[def.category]);
+		// nouveau point avec des règles : fréquence de la règle, mémorisée comme un réglage du point
+		const ruleKey = !existing && rules ? ruleIntervalFor(rules, { category: def.category, name }) : "";
+		const target = await intervalNode(ruleKey || (override ? override : intervals[def.category]));
 
 		if (!existing) {
 			let group = structure.groups.get(object.typeId);
@@ -349,6 +393,7 @@ export async function syncDeviceProfile(
 			}
 			const item = await addChild(group, new SpinalNode(name, def.itemType), def.itemRel, context);
 			await setAttributes(item, "default", { IDX: object.instance - 1, NAME: name, type: def.itemType, typeId: object.typeId });
+			if (ruleKey) setInfo(item, "intervalOverride", ruleKey);
 			await target.addChildInContext(item, "hasIntervalTime", PTR, context);
 			structure.items.set(key, { node: item, typeId: object.typeId, instance: object.instance });
 			result.added++;

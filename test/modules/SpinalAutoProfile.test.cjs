@@ -166,3 +166,79 @@ test("profil automatique d'un autre automate, lié aussi à celui-ci : pas réé
 	const data = await ProfileManager.getInstance().getProfileData(profile);
 	assert.equal(summarize(data), "60000:0/1,0/2", "T2 toujours supervisé, T1 non renommé");
 });
+
+/* ---------- règles de supervision, automates identiques ---------- */
+const rulesLib = require("../../dist/modules/supervisionRules");
+
+test("règles : première règle qui correspond, nom sans casse ni accents, sinon non supervisé", () => {
+	const rules = [
+		{ names: ["alarme", "défaut"], interval: "COV" },
+		{ categories: ["inputs"], interval: 60000 },
+		{ categories: ["outputs"], names: ["vanne"], interval: 300000 },
+	];
+	assert.equal(rulesLib.ruleIntervalFor(rules, { category: "inputs", name: "DEFAUT pompe" }), "COV");
+	assert.equal(rulesLib.ruleIntervalFor(rules, { category: "inputs", name: "T_Soufflage" }), "60000");
+	assert.equal(rulesLib.ruleIntervalFor(rules, { category: "outputs", name: "Vanne chaude" }), "300000");
+	assert.equal(rulesLib.ruleIntervalFor(rules, { category: "outputs", name: "Ventilateur" }), "0");
+	assert.equal(rulesLib.parseRules(""), null);
+	assert.equal(rulesLib.parseRules("[]"), null);
+	assert.equal(rulesLib.parseRules("{pas du json"), null);
+});
+
+test("règles du site : appliquées aux nouveaux points et mémorisées, points existants inchangés", async () => {
+	const { graph, network, device, group, endpoints } = await setup([
+		{ typeId: 0, instance: 1, name: "T_Soufflage" },
+		{ typeId: 3, instance: 1, name: "Défaut filtre" },
+		{ typeId: 1, instance: 1, name: "Vanne" },
+	]);
+	const context = await auto.getProfileContext(graph);
+	context.info.add_attr({ supervisionRules: JSON.stringify([{ names: ["defaut"], interval: "COV" }, { categories: ["inputs"], interval: 60000 }]) });
+	const { profile } = await auto.syncDeviceProfile(graph, device, link(network, device));
+	const data = await ProfileManager.getInstance().getProfileData(profile);
+	assert.equal(summarize(data), "60000:0/1 | NaN:3/1");
+
+	// règle changée ensuite : un point déjà dans le profil ne bouge pas, un nouveau suit la nouvelle règle
+	context.info.supervisionRules.set(JSON.stringify([{ categories: ["inputs"], interval: 300000 }]));
+	await addEndpoint(group, network, { typeId: 0, instance: 2, name: "T_Reprise" }, endpoints);
+	const r = await auto.syncDeviceProfile(graph, device, link(network, device));
+	assert.equal(r.added, 1);
+	assert.equal(r.moved, 0, "points existants inchangés");
+});
+
+test("signature : identique pour les mêmes objets, quel que soit l'ordre ; différente si un nom change", () => {
+	const a = [{ typeId: 0, instance: 1, name: "T1" }, { typeId: 1, instance: 2, name: "V" }];
+	const b = [a[1], a[0]];
+	assert.equal(auto.objectSignature(a), auto.objectSignature(b));
+	assert.notEqual(auto.objectSignature(a), auto.objectSignature([a[0], { typeId: 1, instance: 2, name: "V2" }]));
+	assert.equal(auto.objectSignature([]), "");
+});
+
+test("automate identique à un profil modèle : lié à ce profil partagé, aucun profil créé", async () => {
+	const objects = [{ typeId: 0, instance: 1, name: "T1" }, { typeId: 1, instance: 1, name: "Vanne" }];
+	const first = await setup(objects);
+	const { profile } = await auto.syncDeviceProfile(first.graph, first.device, link(first.network, first.device));
+	const signature = first.device.info.objectSignature.get();
+	assert.equal(signature, auto.objectSignature(objects));
+	profile.info.add_attr({ template: true, templateSignature: signature });
+
+	// second automate identique, dans le même graphe
+	const twin = new SpinalNode("CTA-02", "BmsDevice");
+	await first.network.addChildInContext(twin, "hasBmsDevice", "PtrLst", first.network);
+	const group = new SpinalNode("AI", "BmsEndpointGroup");
+	await twin.addChildInContext(group, SpinalBmsEndpointGroup.relationName, "PtrLst", first.network);
+	for (const o of objects) await addEndpoint(group, first.network, o, new Map());
+	const before = (await (await auto.getProfileContext(first.graph)).getChildren(["hasDevice"])).length;
+	const r = await auto.syncDeviceProfile(first.graph, twin, link(first.network, twin));
+	assert.equal(r.action, "shared");
+	assert.equal((await twin.getChildren(["hasBacnetProfile"]))[0].getId().get(), profile.getId().get());
+	assert.equal((await (await auto.getProfileContext(first.graph)).getChildren(["hasDevice"])).length, before, "aucun profil créé");
+
+	// modèle désactivé : un autre automate identique reçoit son propre profil
+	profile.info.template.set(false);
+	const third = new SpinalNode("CTA-03", "BmsDevice");
+	await first.network.addChildInContext(third, "hasBmsDevice", "PtrLst", first.network);
+	const g3 = new SpinalNode("AI", "BmsEndpointGroup");
+	await third.addChildInContext(g3, SpinalBmsEndpointGroup.relationName, "PtrLst", first.network);
+	for (const o of objects) await addEndpoint(g3, first.network, o, new Map());
+	assert.equal((await auto.syncDeviceProfile(first.graph, third, link(first.network, third))).action, "created");
+});

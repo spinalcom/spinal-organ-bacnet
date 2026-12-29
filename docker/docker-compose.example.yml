@@ -1,0 +1,51 @@
+# Plusieurs organs BACnet sur une machine, chacun dans son conteneur avec sa propre adresse IP
+# sur le réseau des automates (macvlan). Copier en docker-compose.yml et adapter les valeurs marquées « À ADAPTER ».
+#   cd docker && docker compose up -d --build
+# Voir docker/README.md.
+name: spinal-organ-bacnet
+
+x-organ: &organ
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  image: spinal-organ-bacnet:local
+  restart: unless-stopped
+  # Hub sur cette machine : HOST=host.docker.internal dans le fichier .env de l'organ
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment:
+    LAUNCH_OWN_BACNET_SERVICE: auto # chaque conteneur héberge son propre service BACnet
+
+services:
+  organ-batiment-a:
+    <<: *organ
+    env_file: ./organ-batiment-a.env # copie de « .env copy » ; ORGAN_NAME différent pour chaque organ
+    networks:
+      hub:
+        gw_priority: 1 # route par défaut (Hub, Internet) par le pont Docker
+      bacnet:
+        ipv4_address: 192.168.8.231 # À ADAPTER : adresse libre sur le réseau des automates
+
+  organ-batiment-b:
+    <<: *organ
+    env_file: ./organ-batiment-b.env
+    networks:
+      hub:
+        gw_priority: 1
+      bacnet:
+        ipv4_address: 192.168.8.232 # À ADAPTER
+
+networks:
+  # accès au Hub et à Internet
+  hub:
+    driver: bridge
+  # réseau des automates : les conteneurs y apparaissent comme des machines à part (adresse IP et MAC propres)
+  bacnet:
+    driver: macvlan
+    driver_opts:
+      parent: eth0 # À ADAPTER : carte filaire reliée au réseau des automates (ip -br addr) ; pas de Wi-Fi
+    ipam:
+      config:
+        - subnet: 192.168.8.0/22 # À ADAPTER : sous-réseau des automates
+          gateway: 192.168.8.1 # À ADAPTER (ou ligne retirée si le réseau n'a pas de passerelle)
+          ip_range: 192.168.8.230/29 # À ADAPTER : plage réservée aux conteneurs, hors DHCP

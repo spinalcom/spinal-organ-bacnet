@@ -33,3 +33,17 @@ test("processes every pilot request in order before marking the pilot successful
 		BacnetUtilities.sendPilotRequest = originalSendPilotRequest;
 	}
 });
+
+test("a queued command is sent without the default 3 s queue delay", async () => {
+	const original = BacnetUtilities.sendPilotRequest;
+	const started = Date.now();
+	try {
+		const sentAfter = await new Promise((resolve) => {
+			BacnetUtilities.sendPilotRequest = async () => resolve(Date.now() - started);
+			spinalPilot.addToPilotList({ state: { get: () => "waiting" }, requests: { get: () => [{ id: 1 }] }, changeState() {}, removeFromGraph: async () => {} });
+		});
+		assert.ok(sentAfter < 500, `sent after ${sentAfter} ms`);
+	} finally {
+		BacnetUtilities.sendPilotRequest = original;
+	}
+});

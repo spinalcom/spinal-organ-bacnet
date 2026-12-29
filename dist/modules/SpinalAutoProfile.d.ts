@@ -33,7 +33,8 @@ export interface DeviceObject {
     name: string;
 }
 export interface AutoProfileResult {
-    action: "created" | "updated" | "unchanged" | "manual" | "empty";
+    /** shared : lié au profil modèle d'automates identiques (voir `template`) */
+    action: "created" | "updated" | "unchanged" | "manual" | "empty" | "shared";
     profile?: SpinalNode;
     added: number;
     renamed: number;
@@ -44,6 +45,16 @@ export declare function autoProfileEnabled(): boolean;
 export declare function getProfileContext(graph: SpinalGraph): Promise<SpinalContext>;
 /** Objets de l'automate tels qu'ils sont dans le graphe (endpoints) */
 export declare function readDeviceObjects(deviceNode: SpinalNode): Promise<DeviceObject[]>;
+/**
+ * Signature des objets d'un automate (types, numéros et noms) : deux automates de même signature sont identiques.
+ * "" si l'automate n'a aucun objet.
+ */
+export declare function objectSignature(objects: DeviceObject[]): string;
+/**
+ * Profil marqué « modèle pour les automates identiques » dans le Studio (`info.template`), dont la signature
+ * (`info.templateSignature`) est celle donnée.
+ */
+export declare function findTemplateProfile(context: SpinalContext, signature: string): Promise<SpinalNode | undefined>;
 export declare function profileIntervalsOf(profile: SpinalNode): Record<ProfileCategory, SupervisionInterval>;
 /**
  * Crée ou met à jour le profil automatique de l'automate. `objects` : objets de l'automate (lus dans le graphe si omis).

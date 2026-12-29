@@ -17,6 +17,7 @@ declare class SpinalMonitoring {
     private _isProcessingEndpointCreation;
     private _profileReloads;
     private _runningIntervals;
+    private _writeRefreshes;
     private static instance;
     private constructor();
     static getInstance(): SpinalMonitoring;
@@ -29,6 +30,11 @@ declare class SpinalMonitoring {
      */
     reloadDeviceProfile(device: SpinalDevice): Promise<void>;
     private _reloadDeviceProfile;
+    /**
+     * Relit un point juste après sa commande, sans attendre le prochain passage de son intervalle.
+     * Sans effet si l'automate n'est pas supervisé ou si le point n'est pas dans le graphe. Ne lève jamais d'erreur : la lecture périodique reste active.
+     */
+    refreshAfterWrite(request: any, delays?: number[]): Promise<void>;
     /** points du profil : tous, ceux en COV et les intervalles de lecture périodique */
     private _splitProfileData;
     /**
