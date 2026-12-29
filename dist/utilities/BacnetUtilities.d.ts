@@ -1,3 +1,4 @@
+import { PriorityArrayResult } from "./priorityArray";
 import bacnet from "bacstack";
 import { IDevice, IObjectId } from "../Interfaces";
 import { EventPayload } from "../modules/SpinalCov";
@@ -100,6 +101,8 @@ declare class BacnetUtilitiesClass {
     _getChildrenNewValueWithMetrics(device: IDevice, children: Array<IObjectId>): Promise<BacnetReadOutcome>;
     _getPropertyValue(address: string, sadr: BacnetSadr, objectId: IObjectId, propertyId: number | string): Promise<any>;
     getDeviceId(address: string, sadr: BacnetSadr): Promise<number>;
+    /** Tableau de priorités (87) et valeur de repli (104) d'un objet commandable ; lecture seule. */
+    readPriorityArray(address: string, sadr: BacnetSadr, objectId: IObjectId): Promise<PriorityArrayResult>;
     sendPilotRequest(request: any): Promise<any>;
     _getObjValue(value: any): boolean | string | number;
     _getPropertyNameByCode(type: number): string | undefined;

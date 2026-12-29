@@ -26,6 +26,7 @@ require("json5/lib/register");
 
 import { configureLogging } from "./utilities/debugLog";
 import { FileSystem, spinalCore } from "spinal-core-connectorjs_type";
+import { unansweredWatch } from "./modules/UnansweredTargets";
 import { BACNET_ORGAN_TYPE, SpinalOrganConfigModel } from "spinal-model-bacnet";
 import { SpinalConnectorService } from "spinal-connector-service";
 import { GetPm2Instance, bindAllModels, restartProcessById } from "./utilities/Functions";
@@ -134,6 +135,7 @@ spinalConnectorService
 		}
 
 		bindAllModels(organModel as SpinalOrganConfigModel);
+		unansweredWatch.start(organModel); // IP de découverte sans réponse : resondées périodiquement
 
 		// l'ancien assistant HTTP (spinal-bacnet-toolkit) publiait son adresse dans le modèle : on la retire
 		if ((organModel as any).bacnetAssistant) (organModel as any).rem_attr("bacnetAssistant");

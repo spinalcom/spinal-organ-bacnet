@@ -30,6 +30,8 @@ LAUNCH_OWN_BACNET_SERVICE=XXX
 
 # Mode auto : delai (ms) avant de reprendre le service d'un organ hote disparu ; valeur par defaut : 5000.
 BACNET_SERVICE_TAKEOVER_DELAY_MS=XXX
+# IP d'une découverte unicast sans réponse : délai (ms) entre deux nouveaux Who-Is ; 300000 par défaut, 0 = jamais.
+BACNET_UNANSWERED_PROBE_MS=XXX
 
 # Port du service BACnet local ; valeur par defaut : 47810.
 BACNET_SERVICE_PORT=XXX

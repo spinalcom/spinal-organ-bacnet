@@ -69,6 +69,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BacnetUtilities = void 0;
+const priorityArray_1 = require("./priorityArray");
 const bacstack_1 = __importDefault(require("bacstack"));
 const GlobalVariables_1 = require("./GlobalVariables");
 const SpinalCov_1 = require("../modules/SpinalCov");
@@ -95,6 +96,7 @@ const METHOD_POLICIES = {
     _getChildrenNewValue: { timeoutMs: 2 * 60000, idempotent: true },
     _getChildrenNewValueWithMetrics: { timeoutMs: 2 * 60000, idempotent: true },
     _getPropertyValue: { timeoutMs: 60000, idempotent: true },
+    readProperty: { timeoutMs: 60000, idempotent: true },
     getDeviceId: { timeoutMs: 60000, idempotent: true },
     pingDevice: { timeoutMs: 15000, idempotent: true },
     writeProperty: { timeoutMs: 30000, idempotent: false },
@@ -369,6 +371,14 @@ class BacnetUtilitiesClass {
     getDeviceId(address, sadr) {
         return __awaiter(this, void 0, void 0, function* () {
             return this._sendDataToBacnetServer("getDeviceId", [address, sadr]);
+        });
+    }
+    /** Tableau de priorités (87) et valeur de repli (104) d'un objet commandable ; lecture seule. */
+    readPriorityArray(address, sadr, objectId) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const raw = yield this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, priorityArray_1.PROP_PRIORITY_ARRAY]);
+            const relinquish = yield this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, priorityArray_1.PROP_RELINQUISH_DEFAULT]).catch(() => undefined);
+            return (0, priorityArray_1.formatPriorityArray)(raw, relinquish);
         });
     }
     sendPilotRequest(request) {

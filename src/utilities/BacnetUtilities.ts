@@ -22,6 +22,7 @@
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
 
+import { formatPriorityArray, PriorityArrayResult, PROP_PRIORITY_ARRAY, PROP_RELINQUISH_DEFAULT } from "./priorityArray";
 import bacnet from "bacstack";
 import { PropertyNames, ObjectTypesCode } from "./GlobalVariables";
 import { IDevice, IObjectId } from "../Interfaces";
@@ -87,6 +88,7 @@ const METHOD_POLICIES: Record<string, { timeoutMs: number; idempotent: boolean }
 	_getChildrenNewValue: { timeoutMs: 2 * 60_000, idempotent: true },
 	_getChildrenNewValueWithMetrics: { timeoutMs: 2 * 60_000, idempotent: true },
 	_getPropertyValue: { timeoutMs: 60_000, idempotent: true },
+	readProperty: { timeoutMs: 60_000, idempotent: true },
 	getDeviceId: { timeoutMs: 60_000, idempotent: true },
 	pingDevice: { timeoutMs: 15_000, idempotent: true },
 	writeProperty: { timeoutMs: 30_000, idempotent: false },
@@ -422,6 +424,13 @@ class BacnetUtilitiesClass {
 
 	public async getDeviceId(address: string, sadr: BacnetSadr): Promise<number> {
 		return this._sendDataToBacnetServer("getDeviceId", [address, sadr]);
+	}
+
+	/** Tableau de priorités (87) et valeur de repli (104) d'un objet commandable ; lecture seule. */
+	public async readPriorityArray(address: string, sadr: BacnetSadr, objectId: IObjectId): Promise<PriorityArrayResult> {
+		const raw = await this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, PROP_PRIORITY_ARRAY]);
+		const relinquish = await this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, PROP_RELINQUISH_DEFAULT]).catch(() => undefined);
+		return formatPriorityArray(raw, relinquish);
 	}
 
 	public sendPilotRequest(request: any): Promise<any> {

@@ -2,6 +2,18 @@
 
 ## Non publié
 
+### IP de découverte sans réponse : suivies et signalées
+- Après une découverte unicast, les IP saisies une par une restées muettes sont mémorisées dans le modèle de l'organ (attribut `unansweredTargets`, JSON : adresse, réseau, Device ID attendu, réglages, première absence, essais). Les plages et sous-réseaux ne sont pas suivis.
+- L'organ leur renvoie un Who-Is toutes les `BACNET_UNANSWERED_PROBE_MS` (5 min par défaut ; une sonde à la fois, sans rien créer dans le graphe). Une IP qui répond est marquée avec son nom et son Device ID, et journalisée (`[unanswered] … répond maintenant`).
+- Une nouvelle découverte retire les IP qui ont répondu et compte un essai de plus pour les autres.
+- Tests unitaires et de bout en bout (automate simulé qui se met à répondre) : `test/modules/UnansweredTargets.test.cjs`.
+
+### Lecture du tableau de priorités de pilotage
+- Une demande de pilotage `{ read: { kind: "priorityArray", address, SADR, deviceId, objectId } }` déposée par le Studio lit Priority_Array (87) et Relinquish_Default (104) via `readProperty` du service, sans aucune écriture ; le résultat (16 priorités, priorité active, valeur de repli) est renvoyé en JSON dans l'attribut `result` de la demande, l'erreur aussi en cas d'échec.
+- Relâchement d'une priorité : `{ release: { kind: "priority", address, SADR, deviceId, objectId, priority } }` écrit NULL à cette priorité (jamais 0), puis renvoie le tableau relu dans `result`. Refusé si le service n'annonce pas la capacité `releasePriority` (un service plus ancien écrirait 0 sur un objet binaire, soit un arrêt commandé) et pour P6 (Minimum On/Off).
+- La demande n'a pas d'`objectId` au premier niveau : un ancien organ la refuse (erreur) sans écrire sur l'automate.
+- Test de bout en bout contre un vrai processus de service et un automate simulé (`test/modules/priorityArray.e2e.test.cjs`).
+
 ### Un seul service BACnet par machine, sans installation à part (mode « auto »)
 - `LAUNCH_OWN_BACNET_SERVICE` vide ou `auto` (par défaut ; `true` / `1` aussi) : le premier organ qui démarre héberge le service BACnet, les suivants s'y connectent. Le verrou est le port IPC du service (`BACNET_SERVICE_PORT`, TCP 47810) : deux organs qui démarrent ensemble sont départagés par le système. Un service installé à part reste prioritaire.
 - Relève : si l'organ hôte s'arrête, les autres perdent la connexion ; après `BACNET_SERVICE_TAKEOVER_DELAY_MS` (5 s par défaut) l'un d'eux reprend le service, les autres s'y reconnectent (`utilities/serviceElection.ts`).

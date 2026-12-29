@@ -72,6 +72,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 require("json5/lib/register");
 const debugLog_1 = require("./utilities/debugLog");
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
+const UnansweredTargets_1 = require("./modules/UnansweredTargets");
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const spinal_connector_service_1 = require("spinal-connector-service");
 const Functions_1 = require("./utilities/Functions");
@@ -163,6 +164,7 @@ spinalConnectorService
         });
     }
     (0, Functions_1.bindAllModels)(organModel);
+    UnansweredTargets_1.unansweredWatch.start(organModel); // IP de découverte sans réponse : resondées périodiquement
     // l'ancien assistant HTTP (spinal-bacnet-toolkit) publiait son adresse dans le modèle : on la retire
     if (organModel.bacnetAssistant)
         organModel.rem_attr("bacnetAssistant");

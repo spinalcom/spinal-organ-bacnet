@@ -34,6 +34,7 @@ import { SpinalNetworkUtilities } from "../utilities/SpinalNetworkUtilities";
 import { PropertyIds } from "../utilities/GlobalVariables";
 import BacnetUtilities from "../utilities/BacnetUtilities";
 import { getConfig } from "../config";
+import { unansweredWatch } from "./UnansweredTargets";
 
 class SpinalDiscover {
 	private bindSateProcess: any;
@@ -84,8 +85,8 @@ class SpinalDiscover {
 	}
 
 	private async _discover(): Promise<void> {
+		const networkInfo = this.getNetworkInfo();
 		try {
-			const networkInfo = this.getNetworkInfo();
 			console.log("[_discover] Starting discovery using:", networkInfo.mode);
 
 			// délai proportionnel au nombre de cibles : le service sonde par lots de 8 les adresses muettes
@@ -95,6 +96,7 @@ class SpinalDiscover {
 			const timeoutMs = Math.max(5 * 60_000, 60_000 + Math.ceil(targets / 8) * apduTimeout * 3);
 
 			const devices = await BacnetUtilities.discoverDevices(networkInfo, { timeoutMs });
+			this._recordUnanswered(networkInfo, devices || []);
 
 			if (devices.length === 0) {
 				console.log("[_discover] No device found, timeout !");
@@ -107,7 +109,17 @@ class SpinalDiscover {
 
 		} catch (error) {
 			console.log("[_discover] No device found, timeout !");
+			this._recordUnanswered(networkInfo, []);
 			this.discoverModel.changeState(STATES.timeout);
+		}
+	}
+
+	/** IP unicast restées muettes : mémorisées pour le rapport du Studio et resondées (UnansweredTargets) */
+	private _recordUnanswered(networkInfo: any, devices: IDevice[]): void {
+		try {
+			unansweredWatch.recordDiscovery(networkInfo, devices as any[], this.discoverModel.network?.name?.get?.() || "");
+		} catch (error: any) {
+			console.warn("[_discover] IP sans réponse non mémorisées :", error?.message || error);
 		}
 	}
 

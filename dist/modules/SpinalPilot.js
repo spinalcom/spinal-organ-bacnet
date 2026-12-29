@@ -39,8 +39,26 @@ exports.spinalPilot = void 0;
 const spinal_connector_service_1 = require("spinal-connector-service");
 const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"));
 const SpinalMonitoring_1 = require("./SpinalMonitoring");
+const priorityArray_1 = require("../utilities/priorityArray");
 /** Une commande part tout de suite : le délai par défaut de SpinalQueue (3 s) sert à regrouper de gros lots. */
 const PILOT_DEBOUNCE_MS = 10;
+/** résultat d'une lecture renvoyé au Studio dans la demande elle-même (attribut « result », JSON) */
+function setPilotResult(pilot, json) {
+    const model = pilot;
+    if (model.result && typeof model.result.set === "function")
+        model.result.set(json);
+    else if (typeof model.add_attr === "function")
+        model.add_attr({ result: json });
+}
+function isReadPilot(pilot) {
+    try {
+        const requests = pilot.requests.get();
+        return Array.isArray(requests) && requests.some((r) => (0, priorityArray_1.isPriorityReadRequest)(r) || (0, priorityArray_1.isPriorityReleaseRequest)(r));
+    }
+    catch (_a) {
+        return false;
+    }
+}
 class SpinalPilot {
     constructor() {
         this.queue = new spinal_connector_service_1.SpinalQueue(PILOT_DEBOUNCE_MS);
@@ -98,6 +116,36 @@ class SpinalPilot {
                 if (!Array.isArray(requests) || requests.length === 0) {
                     throw new Error("Pilot request list is empty");
                 }
+                // lecture du tableau de priorités demandée par le Studio : aucune écriture
+                if (requests.every(priorityArray_1.isPriorityReadRequest)) {
+                    const results = [];
+                    for (const { read } of requests)
+                        results.push(yield BacnetUtilities_1.default.readPriorityArray(read.address, read.SADR, read.objectId));
+                    setPilotResult(pilot, JSON.stringify(results));
+                    pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+                    return;
+                }
+                // relâchement d'une priorité : NULL écrit à cette priorité, puis tableau relu pour le Studio
+                if (requests.every(priorityArray_1.isPriorityReleaseRequest)) {
+                    if (!BacnetUtilities_1.default.getServiceInfo().capabilities.includes(priorityArray_1.RELEASE_CAPABILITY)) {
+                        throw new Error("service BACnet trop ancien pour relâcher une priorité : mettez-le à jour");
+                    }
+                    const results = [];
+                    for (const { release } of requests) {
+                        const priority = Number(release.priority);
+                        if (!(0, priorityArray_1.isReleasablePriority)(priority))
+                            throw new Error(`priorité ${release.priority} non relâchable`);
+                        const write = { address: release.address, SADR: release.SADR, deviceId: release.deviceId, objectId: release.objectId, priority, value: 0, release: true };
+                        yield BacnetUtilities_1.default.sendPilotRequest(write);
+                        results.push(yield BacnetUtilities_1.default.readPriorityArray(release.address, release.SADR, release.objectId));
+                        void SpinalMonitoring_1.spinalMonitoring.refreshAfterWrite(write);
+                    }
+                    setPilotResult(pilot, JSON.stringify(results));
+                    pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+                    return;
+                }
+                if (requests.some((r) => (0, priorityArray_1.isPriorityReadRequest)(r) || (0, priorityArray_1.isPriorityReleaseRequest)(r)))
+                    throw new Error("Pilot request mixes reads, releases and writes");
                 for (const request of requests) {
                     yield BacnetUtilities_1.default.sendPilotRequest(request);
                 }
@@ -109,6 +157,8 @@ class SpinalPilot {
             }
             catch (error) {
                 console.error(`[_handlePilot] pilot failed due to: "${error.message}"`);
+                if (isReadPilot(pilot))
+                    setPilotResult(pilot, JSON.stringify({ error: String((error === null || error === void 0 ? void 0 : error.message) || error) }));
                 pilot.changeState(spinal_connector_service_1.PILOT_STATES.error);
             }
             finally {

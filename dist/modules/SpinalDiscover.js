@@ -44,6 +44,7 @@ const spinal_connector_service_2 = require("spinal-connector-service");
 const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
 const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"));
 const config_1 = require("../config");
+const UnansweredTargets_1 = require("./UnansweredTargets");
 class SpinalDiscover {
     constructor(model) {
         var _a, _b;
@@ -85,8 +86,8 @@ class SpinalDiscover {
     }
     _discover() {
         return __awaiter(this, void 0, void 0, function* () {
+            const networkInfo = this.getNetworkInfo();
             try {
-                const networkInfo = this.getNetworkInfo();
                 console.log("[_discover] Starting discovery using:", networkInfo.mode);
                 // délai proportionnel au nombre de cibles : le service sonde par lots de 8 les adresses muettes
                 // (≈ 2 délais APDU par lot), plus l'attente des I-Am
@@ -94,6 +95,7 @@ class SpinalDiscover {
                 const apduTimeout = Number(networkInfo.apduTimeout) || 3000;
                 const timeoutMs = Math.max(5 * 60000, 60000 + Math.ceil(targets / 8) * apduTimeout * 3);
                 const devices = yield BacnetUtilities_1.default.discoverDevices(networkInfo, { timeoutMs });
+                this._recordUnanswered(networkInfo, devices || []);
                 if (devices.length === 0) {
                     console.log("[_discover] No device found, timeout !");
                     this.discoverModel.changeState(spinal_connector_service_2.STATES.timeout);
@@ -104,9 +106,20 @@ class SpinalDiscover {
             }
             catch (error) {
                 console.log("[_discover] No device found, timeout !");
+                this._recordUnanswered(networkInfo, []);
                 this.discoverModel.changeState(spinal_connector_service_2.STATES.timeout);
             }
         });
+    }
+    /** IP unicast restées muettes : mémorisées pour le rapport du Studio et resondées (UnansweredTargets) */
+    _recordUnanswered(networkInfo, devices) {
+        var _a, _b, _c;
+        try {
+            UnansweredTargets_1.unansweredWatch.recordDiscovery(networkInfo, devices, ((_c = (_b = (_a = this.discoverModel.network) === null || _a === void 0 ? void 0 : _a.name) === null || _b === void 0 ? void 0 : _b.get) === null || _c === void 0 ? void 0 : _c.call(_b)) || "");
+        }
+        catch (error) {
+            console.warn("[_discover] IP sans réponse non mémorisées :", (error === null || error === void 0 ? void 0 : error.message) || error);
+        }
     }
     _createNodes() {
         return __awaiter(this, void 0, void 0, function* () {
