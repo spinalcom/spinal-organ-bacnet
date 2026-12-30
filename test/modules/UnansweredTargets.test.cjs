@@ -2,6 +2,7 @@
  * IP de découverte sans réponse : fusion, sonde, puis de bout en bout contre un vrai processus de service
  * et des automates simulés (un automate muet qui se met à répondre).
  */
+process.env.BACNET_SERVICE_KEY = process.env.BACNET_SERVICE_KEY || "cle-de-test-du-service-bacnet-0123456789"; // pas de clé créée dans le compte qui lance les tests
 const assert = require("node:assert/strict");
 const { test, before, after } = require("node:test");
 const { spawn } = require("node:child_process");

@@ -36,6 +36,13 @@ BACNET_UNANSWERED_PROBE_MS=XXX
 # Port du service BACnet local ; valeur par defaut : 47810.
 BACNET_SERVICE_PORT=XXX
 
+# Acces au service BACnet par une cle partagee, creee automatiquement (~/.spinalcom/bacnet-service.key).
+#   warn (par defaut) : les programmes sans la cle sont signales ; required : refuses ; off : aucun controle.
+#   Meme valeur pour le service et tous les organs.
+# BACNET_SERVICE_AUTH=warn
+# Organs lances par des comptes differents : fichier de cle commun (voir README).
+# BACNET_SERVICE_KEY_FILE=/etc/spinalcom/bacnet-service.key
+
 
 
 # Avec 1/true, demande au service BACnet (local) d'activer ses logs.

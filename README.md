@@ -42,6 +42,9 @@ Optional variables:
 -   `BACNET_SERVICE_TAKEOVER_DELAY_MS`: auto mode, delay before taking over the service of a stopped host organ (default: `5000`)
 -   `BACNET_UNANSWERED_PROBE_MS`: delay between two Who-Is sent to the IP addresses of a unicast discovery that did not answer and that the integrator chose to watch from the Studio (default: `300000`, 5 min; `0` = never probe again)
 -   `BACNET_SERVICE_PORT`: BACnet service port (default: `47810`)
+-   `BACNET_SERVICE_AUTH`: `warn` (default), `required` or `off`. See [Access to the BACnet service](#access-to-the-bacnet-service)
+-   `BACNET_SERVICE_KEY_FILE`: key file shared by several accounts (default: `~/.spinalcom/bacnet-service.key`, created automatically)
+-   `BACNET_SERVICE_KEY`: the key itself, last resort when no file can be shared (32 characters at least)
 -   `CLEAR_ORGAN_IF_NOT_COMPATIBLE`: `1`/`true` to reset the organ when data is incompatible
 -   `ADD_INDICATORS`: `1`/`true` to enable communication indicator controlpoints and history (disabled by default)
 -   `ADD_PING_INDICATORS`: `1`/`true` to enable ICMP ping, its controlpoints, and history (disabled by default)
@@ -115,6 +118,36 @@ The service keeps one queue per organ, cancels an organ's pending requests when 
 subscriptions: an organ that unsubscribes or disconnects does not stop the notifications of the others. Its limits
 (`BACNET_SERVICE_MAX_CONCURRENT`, …) apply to all organs together. The service logs an `[ATTENTION]` message when
 another program also opens its BACnet port.
+
+### Access to the BACnet service
+
+The service only listens on `127.0.0.1`, but any local program could connect to it and write to the devices. The organs
+and the service now prove to each other that they hold the same key; the key itself is never sent.
+
+**Same Linux account (usual case): nothing to configure.** The first program started creates
+`~/.spinalcom/bacnet-service.key`, readable by this account only; the others read it.
+
+**Different accounts** (for example some organs run by `root`): create one key file readable by a common group, and set
+`BACNET_SERVICE_KEY_FILE=/etc/spinalcom/bacnet-service.key` for the service and every organ:
+
+```bash
+sudo install -d -m 750 -g <group> /etc/spinalcom
+openssl rand -hex 32 | sudo install -m 640 -g <group> /dev/stdin /etc/spinalcom/bacnet-service.key
+```
+
+**Docker:** each container has its own service and its own key, nothing to configure.
+
+`BACNET_SERVICE_AUTH`, to be set to the same value for the service and every organ:
+
+-   `warn` (default): nothing is refused; programs without the key are reported by `[service auth]` lines in the logs.
+-   `required`: programs without the key are refused. Use it once the service and all organs are up to date and no
+    `[service auth]` warning is left. An older organ gets an "accès refusé" error; an organ that finds an older service stops.
+-   `off`: no check.
+
+To change the key: delete the file, then restart the service and the organs.
+
+This does not protect against a program run by the same account (it can read the key), nor the devices themselves:
+BACnet/IP has no authentication, so keep them on a dedicated network or behind a firewall.
 
 ## Operation
 

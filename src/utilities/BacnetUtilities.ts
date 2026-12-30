@@ -191,10 +191,25 @@ class BacnetUtilitiesClass {
 		this._serverServiceName = serverServiceName;
 
 		this._ipcClient = await this._connectToServer(port);
+		await this._authenticate(this._ipcClient, port);
 		this._connected = true;
 		this._attachIpcClientHandlers(this._ipcClient, port);
 		console.log("[initAndConnect] connected to bacnet service using port", port);
 		await this._handshake();
+	}
+
+	/**
+	 * Preuve mutuelle de la clé partagée (voir serviceAuth du service). Refus : connexion fermée et erreur levée
+	 * (l'organ s'arrête au démarrage, ou réessaie toutes les 5 s après une coupure).
+	 */
+	private async _authenticate(client: IpcClient, port: number): Promise<void> {
+		try {
+			const authenticated = await bacnetService.authenticateToService(client, { port, clientId: this._clientId });
+			if (authenticated) console.log("[service auth] clé partagée vérifiée des deux côtés");
+		} catch (error) {
+			ipc.disconnect(this._serverServiceName || SERVICE_NAME);
+			throw error;
+		}
 	}
 
 	/**
@@ -261,7 +276,8 @@ class BacnetUtilitiesClass {
 		const before = this._beforeReconnect ? this._beforeReconnect(this._disconnectedAt || Date.now()) : Promise.resolve();
 		this._reconnectPromise = before
 			.then(() => this._connectToServer(port))
-			.then((client) => {
+			.then(async (client) => {
+				await this._authenticate(client, port); // avant toute requête, y compris celles en attente
 				if (this._reconnectTimer) {
 					clearTimeout(this._reconnectTimer);
 					this._reconnectTimer = null;

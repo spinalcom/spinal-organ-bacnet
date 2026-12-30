@@ -4,6 +4,7 @@
  * Écrit "ready" sur stdout quand tout écoute.
  */
 const [ipcPort, serviceName, bacnetPort] = process.argv.slice(2);
+process.env.BACNET_SERVICE_KEY = process.env.BACNET_SERVICE_KEY || "cle-de-test-du-service-bacnet-0123456789"; // pas de clé créée dans le compte qui lance les tests
 process.env.BACNET_PORT = bacnetPort;
 process.env.BACNET_INTERFACE = "127.0.0.1";
 process.env.BACNET_APDU_TIMEOUT = "800";

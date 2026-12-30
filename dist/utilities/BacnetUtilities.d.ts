@@ -69,6 +69,11 @@ declare class BacnetUtilitiesClass {
     static getInstance(): BacnetUtilitiesClass;
     initAndConnect(clientServiceName: string, serverServiceName: string, port: number): Promise<void>;
     /**
+     * Preuve mutuelle de la clé partagée (voir serviceAuth du service). Refus : connexion fermée et erreur levée
+     * (l'organ s'arrête au démarrage, ou réessaie toutes les 5 s après une coupure).
+     */
+    private _authenticate;
+    /**
      * Poignée de main : détecte la version du protocole du service. Un service ancien (protocole 1)
      * reste utilisable, mais sans échéance côté service, progression ni annulation.
      */

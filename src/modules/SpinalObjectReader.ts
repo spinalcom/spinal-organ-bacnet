@@ -42,6 +42,7 @@ import { SpinalBacnetValueModel, BACNET_VALUES_STATE } from "spinal-model-bacnet
 import { SpinalBmsEndpoint, SpinalBmsEndpointGroup } from "spinal-model-bmsnetwork";
 import { IDevice } from "../Interfaces";
 import { BacnetUtilities } from "../utilities/BacnetUtilities";
+import { MISSING_POINTS_ATTR, parseMissingPoints } from "../utilities/missingPoints";
 import { SpinalDevice, reportValueModelProgress, setModelAttr } from "./SpinalDevice";
 import { autoProfileEnabled, getProfileContext, linkProfileToDevice, syncDeviceProfile } from "./SpinalAutoProfile";
 import { loadPtrValue } from "../utilities/Functions";
@@ -222,6 +223,10 @@ function storedRevision(node: SpinalNode): number | null {
 	return typeof value === "number" ? value : null;
 }
 
+function hasMissingPoints(node: SpinalNode): boolean {
+	return !!parseMissingPoints((node.info as any)[MISSING_POINTS_ATTR]?.get?.());
+}
+
 /**
  * Profil automatique : créé et lié s'il n'y en a pas, mis à jour sinon (voir SpinalAutoProfile).
  * Ne fait jamais échouer la lecture.
@@ -278,7 +283,8 @@ export async function processObjectReadJob(job: ObjectReadJob, { retry, final }:
 		revision = await readDatabaseRevision(device);
 		const previous = storedRevision(node);
 		if (revision === null) return skip(job, "noRevision"); // révision non supportée : « forcer » pour relire
-		if (previous !== null && previous === revision) return skip(job, "unchanged");
+		// des variables manquent encore : l'automate est relu même s'il n'a pas changé
+		if (previous !== null && previous === revision && !hasMissingPoints(node)) return skip(job, "unchanged");
 	}
 
 	const spinalDevice = new SpinalDevice(device);

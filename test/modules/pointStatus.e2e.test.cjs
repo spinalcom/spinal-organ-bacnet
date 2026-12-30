@@ -2,6 +2,7 @@
  * État réel des points, commande temporaire, journal et santé, de bout en bout :
  * demande déposée comme par le Studio → organ → vrai processus de service BACnet → automate simulé.
  */
+process.env.BACNET_SERVICE_KEY = process.env.BACNET_SERVICE_KEY || "cle-de-test-du-service-bacnet-0123456789"; // pas de clé créée dans le compte qui lance les tests
 const assert = require("node:assert/strict");
 const { test, before, after } = require("node:test");
 const { spawn } = require("node:child_process");

@@ -83,6 +83,7 @@ const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const Functions_1 = require("../utilities/Functions");
 const profileManager_1 = __importDefault(require("../utilities/profileManager"));
 const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
+const missingPoints_1 = require("../utilities/missingPoints");
 const DeviceCommunicationIndicators_1 = require("../indicators/DeviceCommunicationIndicators");
 const indicatorConfiguration_1 = require("../indicators/indicatorConfiguration");
 const DevicePingMonitor_1 = require("../indicators/DevicePingMonitor");
@@ -386,7 +387,7 @@ class SpinalDevice extends events_1.EventEmitter {
             const { markErrorOnFailure = true } = options;
             try {
                 console.log(`[createDeviceItemList] - [${deviceName}] - getting object list${options.useFragment ? " (item by item)" : ""}`);
-                const objectListDetails = yield this.fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName, options);
+                const { requested, sensors, details: objectListDetails } = yield this.fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName, options);
                 console.log(`[createDeviceItemList] - [${deviceName}] - ${objectListDetails.length} object(s) retrieved`);
                 const listes = this._groupAndFormatItems(objectListDetails);
                 reportValueModelProgress(spinalBacnetValueModel, "graph", 0);
@@ -394,6 +395,7 @@ class SpinalDevice extends events_1.EventEmitter {
                 // create items in graph
                 console.log(`[createDeviceItemList] - [${deviceName}] - creating items in graph`);
                 yield this._createEndpointGroupWithChildren(context, deviceNode, listes, spinalBacnetValueModel);
+                yield this._reportMissingPoints(deviceNode, requested, objectListDetails, sensors);
                 if (options.beforeSuccess) {
                     reportValueModelProgress(spinalBacnetValueModel, "profile", null);
                     yield options.beforeSuccess();
@@ -417,7 +419,32 @@ class SpinalDevice extends events_1.EventEmitter {
             // Auparavant la lecture fragmentée était forcée pour tous les automates : beaucoup plus lente, et sans fin
             // sur les automates qui ne signalent pas la fin de liste par une erreur. Elle reste utilisée pour la relance.
             const useFragment = !!options.useFragment;
-            return this._getObjectListDetails(sensors, useFragment, (stage, percent) => reportValueModelProgress(spinalBacnetValueModel, stage, percent), options.timeoutMs);
+            const result = yield this._getObjectListDetails(sensors, useFragment, (stage, percent) => reportValueModelProgress(spinalBacnetValueModel, stage, percent), options.timeoutMs);
+            return Object.assign(Object.assign({}, result), { sensors });
+        });
+    }
+    /**
+     * Note sur le nœud de l'automate les objets qu'il annonce mais qui n'ont pas pu être créés dans le graphe
+     * (avant : une simple ligne de journal). Ne fait jamais échouer la lecture.
+     */
+    _reportMissingPoints(deviceNode, requested, details, sensors) {
+        return __awaiter(this, void 0, void 0, function* () {
+            var _a, _b, _c, _d;
+            try {
+                const existing = yield SpinalNetworkUtilities_1.SpinalNetworkUtilities._getAllEndpointsInGraph(deviceNode);
+                const missing = (0, missingPoints_1.findMissingPoints)(requested, details, existing);
+                const info = deviceNode.info;
+                const value = (0, missingPoints_1.serializeMissingPoints)(missing, sensors, (_b = (_a = info[missingPoints_1.MISSING_POINTS_ATTR]) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a), existing);
+                if (value || info[missingPoints_1.MISSING_POINTS_ATTR])
+                    setModelAttr(info, missingPoints_1.MISSING_POINTS_ATTR, value);
+                if (missing.length > 0) {
+                    const sample = missing.slice(0, 10).map((el) => `${el.type}:${el.instance} (${el.reason})`);
+                    console.error(`[createDeviceItemList] - [${(_c = this.device) === null || _c === void 0 ? void 0 : _c.name}] - ${missing.length} object(s) not created: ${sample.join(", ")}${missing.length > 10 ? ", ..." : ""}`);
+                }
+            }
+            catch (error) {
+                console.error(`[createDeviceItemList] - [${(_d = this.device) === null || _d === void 0 ? void 0 : _d.name}] - missing objects not checked: ${(error === null || error === void 0 ? void 0 : error.message) || error}`);
+            }
         });
     }
     /** Check and create endpoints if they do not exist */
@@ -656,8 +683,9 @@ class SpinalDevice extends events_1.EventEmitter {
                 onProgress: (progress) => progress.stage === "objectList" && (onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectList", toPercent(progress))),
             });
             onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectDetail", 0);
-            const objectListDetails = yield BacnetUtilities_1.BacnetUtilities._getObjectDetail(this.device, objectLists.map((el) => el.value), { timeoutMs, onProgress: (progress) => progress.stage === "objectDetail" && (onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectDetail", toPercent(progress))) });
-            return objectListDetails;
+            const requested = objectLists.map((el) => el.value);
+            const details = yield BacnetUtilities_1.BacnetUtilities._getObjectDetail(this.device, requested, { timeoutMs, onProgress: (progress) => progress.stage === "objectDetail" && (onProgress === null || onProgress === void 0 ? void 0 : onProgress("objectDetail", toPercent(progress))) });
+            return { requested, details };
         });
     }
     _getDeviceId(deviceAdress, sadr, deviceId) {

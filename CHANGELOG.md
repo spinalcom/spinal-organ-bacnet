@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.8.0
+
+### Accès au service BACnet : clé partagée
+- L'organ prouve au service qu'il a la clé de la machine, et vérifie que le service l'a aussi, avant toute requête et après chaque reconnexion. Rien à régler si tous les organs tournent sous le même compte. Voir « Access to the BACnet service » dans le README.
+- `BACNET_SERVICE_AUTH` : `warn` par défaut (rien n'est refusé, les écarts sont signalés dans le log), `required`, `off`.
+
+### Variables non créées
+- Après une lecture d'objets, les objets annoncés par l'automate mais absents du graphe sont notés sur l'automate (attribut `missingPoints`, JSON : date, total, objets et motif), au lieu d'une simple ligne de journal. Motifs : `unread` (aucune réponse), `noName` (nom illisible ou vide), `notCreated`.
+- Lecture « si l'automate a changé » : un automate à qui il manque des variables est relu, même inchangé.
+- Demande le service 1.5.0, qui ne prend plus une réponse tardive pour celle d'une autre variable (nom d'automate sur une variable) et relit les noms perdus.
+
 ## 3.7.0
 
 ### Relecture des alarmes

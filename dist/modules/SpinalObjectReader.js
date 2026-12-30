@@ -43,6 +43,7 @@ exports.processObjectReadJob = processObjectReadJob;
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
 const BacnetUtilities_1 = require("../utilities/BacnetUtilities");
+const missingPoints_1 = require("../utilities/missingPoints");
 const SpinalDevice_1 = require("./SpinalDevice");
 const SpinalAutoProfile_1 = require("./SpinalAutoProfile");
 const Functions_1 = require("../utilities/Functions");
@@ -199,6 +200,10 @@ function storedRevision(node) {
     const value = (_b = (_a = node.info.databaseRevision) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a);
     return typeof value === "number" ? value : null;
 }
+function hasMissingPoints(node) {
+    var _a, _b;
+    return !!(0, missingPoints_1.parseMissingPoints)((_b = (_a = node.info[missingPoints_1.MISSING_POINTS_ATTR]) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a));
+}
 /**
  * Profil automatique : créé et lié s'il n'y en a pas, mis à jour sinon (voir SpinalAutoProfile).
  * Ne fait jamais échouer la lecture.
@@ -266,7 +271,8 @@ function processObjectReadJob(job_1, _a) {
             const previous = storedRevision(node);
             if (revision === null)
                 return skip(job, "noRevision"); // révision non supportée : « forcer » pour relire
-            if (previous !== null && previous === revision)
+            // des variables manquent encore : l'automate est relu même s'il n'a pas changé
+            if (previous !== null && previous === revision && !hasMissingPoints(node))
                 return skip(job, "unchanged");
         }
         const spinalDevice = new SpinalDevice_1.SpinalDevice(device);

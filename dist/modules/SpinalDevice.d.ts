@@ -88,6 +88,11 @@ export declare class SpinalDevice extends EventEmitter {
      */
     createDeviceItemList(context: SpinalContext, deviceNode: SpinalNode, spinalBacnetValueModel: SpinalBacnetValueModel, options?: ObjectReadOptions): Promise<boolean>;
     private fetchAllBacnetObjectList;
+    /**
+     * Note sur le nœud de l'automate les objets qu'il annonce mais qui n'ont pas pu être créés dans le graphe
+     * (avant : une simple ligne de journal). Ne fait jamais échouer la lecture.
+     */
+    private _reportMissingPoints;
     /** Check and create endpoints if they do not exist */
     checkAndCreateEndpointsIfNotExist(endpointsToCreate: IObjectId[]): Promise<SpinalNode[]>;
     /** REFRESH_ENDPOINTS_ON_START=true : ancien comportement, relit aussi les points existants (noms, unités…) */

@@ -36,6 +36,7 @@ import { ICovData, IDevice, IObjectId } from "../Interfaces";
 import { loadPtrValue } from "../utilities/Functions";
 import ProfileManager, { IProfileData } from "../utilities/profileManager";
 import { SpinalNetworkUtilities } from "../utilities/SpinalNetworkUtilities";
+import { findMissingPoints, MISSING_POINTS_ATTR, serializeMissingPoints } from "../utilities/missingPoints";
 import { DEVICE_UPDATE_FAILED, DEVICE_UPDATE_SUCCESS } from "../utilities/eventNames";
 import { DeviceCommunicationIndicators } from "../indicators/DeviceCommunicationIndicators";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
@@ -382,7 +383,7 @@ export class SpinalDevice extends EventEmitter {
 
 		try {
 			console.log(`[createDeviceItemList] - [${deviceName}] - getting object list${options.useFragment ? " (item by item)" : ""}`);
-			const objectListDetails = await this.fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName, options);
+			const { requested, sensors, details: objectListDetails } = await this.fetchAllBacnetObjectList(spinalBacnetValueModel, deviceName, options);
 
 			console.log(`[createDeviceItemList] - [${deviceName}] - ${objectListDetails.length} object(s) retrieved`);
 			const listes = this._groupAndFormatItems(objectListDetails);
@@ -393,6 +394,7 @@ export class SpinalDevice extends EventEmitter {
 			// create items in graph
 			console.log(`[createDeviceItemList] - [${deviceName}] - creating items in graph`);
 			await this._createEndpointGroupWithChildren(context, deviceNode, listes, spinalBacnetValueModel);
+			await this._reportMissingPoints(deviceNode, requested, objectListDetails, sensors);
 
 			if (options.beforeSuccess) {
 				reportValueModelProgress(spinalBacnetValueModel, "profile", null);
@@ -416,7 +418,28 @@ export class SpinalDevice extends EventEmitter {
 		// sur les automates qui ne signalent pas la fin de liste par une erreur. Elle reste utilisée pour la relance.
 		const useFragment = !!options.useFragment;
 
-		return this._getObjectListDetails(sensors, useFragment, (stage, percent) => reportValueModelProgress(spinalBacnetValueModel, stage, percent), options.timeoutMs);
+		const result = await this._getObjectListDetails(sensors, useFragment, (stage, percent) => reportValueModelProgress(spinalBacnetValueModel, stage, percent), options.timeoutMs);
+		return { ...result, sensors };
+	}
+
+	/**
+	 * Note sur le nœud de l'automate les objets qu'il annonce mais qui n'ont pas pu être créés dans le graphe
+	 * (avant : une simple ligne de journal). Ne fait jamais échouer la lecture.
+	 */
+	private async _reportMissingPoints(deviceNode: SpinalNode, requested: IObjectId[], details: any[], sensors: number[]): Promise<void> {
+		try {
+			const existing = await SpinalNetworkUtilities._getAllEndpointsInGraph(deviceNode);
+			const missing = findMissingPoints(requested, details, existing);
+			const info = deviceNode.info as any;
+			const value = serializeMissingPoints(missing, sensors, info[MISSING_POINTS_ATTR]?.get?.(), existing);
+			if (value || info[MISSING_POINTS_ATTR]) setModelAttr(info, MISSING_POINTS_ATTR, value);
+			if (missing.length > 0) {
+				const sample = missing.slice(0, 10).map((el) => `${el.type}:${el.instance} (${el.reason})`);
+				console.error(`[createDeviceItemList] - [${this.device?.name}] - ${missing.length} object(s) not created: ${sample.join(", ")}${missing.length > 10 ? ", ..." : ""}`);
+			}
+		} catch (error) {
+			console.error(`[createDeviceItemList] - [${this.device?.name}] - missing objects not checked: ${(error as Error)?.message || error}`);
+		}
 	}
 
 	/** Check and create endpoints if they do not exist */
@@ -664,12 +687,13 @@ export class SpinalDevice extends EventEmitter {
 		});
 
 		onProgress?.("objectDetail", 0);
-		const objectListDetails = await BacnetUtilities._getObjectDetail(
+		const requested: IObjectId[] = objectLists.map((el: any) => el.value);
+		const details = await BacnetUtilities._getObjectDetail(
 			this.device,
-			objectLists.map((el: any) => el.value),
+			requested,
 			{ timeoutMs, onProgress: (progress) => progress.stage === "objectDetail" && onProgress?.("objectDetail", toPercent(progress)) },
 		);
-		return objectListDetails;
+		return { requested, details };
 	}
 
 	private async _getDeviceId(deviceAdress: string, sadr: BacnetSadr, deviceId?: number): Promise<number> {
