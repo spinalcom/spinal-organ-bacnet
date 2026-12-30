@@ -9,7 +9,7 @@ RUN apt-get update \
 	&& apt-get install -y --no-install-recommends git ca-certificates iputils-ping lsof \
 	&& rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g https://github.com/spinalcom/spinalcom-utils.git
+RUN npm install -g --install-links https://github.com/spinalcom/spinalcom-utils.git
 
 WORKDIR /app
 

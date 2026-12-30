@@ -22,6 +22,6 @@ jobs:
         with:
           node-version: 22
       # dépendances Spinal (spinalDependencies) : installées depuis GitHub, comme dans docker/Dockerfile
-      - run: npm install -g https://github.com/spinalcom/spinalcom-utils.git
+      - run: npm install -g --install-links https://github.com/spinalcom/spinalcom-utils.git
       - run: spinalcom-utils i
       - run: npm test
