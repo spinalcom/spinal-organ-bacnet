@@ -41,6 +41,7 @@ import { getConfig } from "./config";
 import { DigitalTwinNotFoundError, loadDigitalTwin, registerOrganInNetworkContext, registrationSettings } from "./utilities/organRegistration";
 import { ensureServiceAvailable, serviceHosting, serviceModeOf, takeoverDelayOf } from "./utilities/serviceElection";
 import { commandLog } from "./modules/commandLog";
+import { eventLog } from "./modules/eventLog";
 import { timedReleases } from "./modules/SpinalPilot";
 import { createShutdown } from "./utilities/shutdown";
 
@@ -51,7 +52,7 @@ const STARTUP_ERROR_EXIT_DELAY_MS = 10_000;
 configureLogging();
 
 const shutdown = createShutdown({
-	before: [() => BacnetUtilities.prepareShutdown(), () => timedReleases.stop(), () => commandLog.flush()],
+	before: [() => BacnetUtilities.prepareShutdown(), () => timedReleases.stop(), () => commandLog.flush(), () => eventLog.flush()],
 	stopService: async (timeoutMs) => {
 		// absent d'une copie plus ancienne du service : il s'arrête alors avec le processus, comme avant
 		const stop = (bacnetService as any).stopBacnetService;
@@ -164,6 +165,7 @@ spinalConnectorService
 		}
 
 		commandLog.start(organModel); // avant les commandes : reprend le journal enregistré
+		eventLog.start(organModel); // avant la supervision : alarmes et automates perdus
 		bindAllModels(organModel as SpinalOrganConfigModel);
 		timedReleases.start(organModel); // commandes temporaires à relâcher, même échues pendant l'arrêt
 		unansweredWatch.start(organModel); // IP de découverte sans réponse : resondées périodiquement

@@ -23,16 +23,24 @@ export interface CommandEntry extends CommandMeta {
 export declare function parseJsonList<T>(json: unknown): T[];
 /** informations d'affichage jointes à une demande (jamais transmises à l'automate) */
 export declare function metaOf(request: any): CommandMeta;
-export declare class CommandLog {
+/** liste bornée gardée dans un attribut JSON du modèle de l'organ, écrite par paquets */
+export declare class BoundedLog<T> {
+    private readonly attribute;
     private readonly saveDelayMs;
     private readonly maxEntries;
     private model;
-    private entries;
+    protected entries: T[];
     private timer;
-    constructor(saveDelayMs?: number, maxEntries?: number);
+    constructor(attribute: string, saveDelayMs?: number, maxEntries?: number);
     /** branché au démarrage : reprend le journal déjà enregistré */
     start(organModel: any): void;
-    list(): CommandEntry[];
+    list(): T[];
+    protected push(entry: T): void;
+    /** écrit tout de suite (arrêt de l'organ) */
+    flush(): void;
+}
+export declare class CommandLog extends BoundedLog<CommandEntry> {
+    constructor(saveDelayMs?: number, maxEntries?: number);
     record(target: {
         address: string;
         deviceId?: number;
@@ -43,8 +51,6 @@ export declare class CommandLog {
     }, details: Omit<CommandEntry, "at" | "address" | "deviceId" | "type" | "instance"> & {
         at?: number;
     }): void;
-    /** écrit tout de suite (arrêt de l'organ) */
-    flush(): void;
 }
 export declare function setJsonAttr(model: any, name: string, value: unknown): void;
 export declare const commandLog: CommandLog;

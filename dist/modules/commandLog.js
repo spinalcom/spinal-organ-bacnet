@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.commandLog = exports.CommandLog = exports.COMMAND_LOG_ATTR = void 0;
+exports.commandLog = exports.CommandLog = exports.BoundedLog = exports.COMMAND_LOG_ATTR = void 0;
 exports.parseJsonList = parseJsonList;
 exports.metaOf = metaOf;
 exports.setJsonAttr = setJsonAttr;
@@ -36,8 +36,10 @@ function metaOf(request) {
     }
     return result;
 }
-class CommandLog {
-    constructor(saveDelayMs = SAVE_DELAY_MS, maxEntries = MAX_ENTRIES) {
+/** liste bornée gardée dans un attribut JSON du modèle de l'organ, écrite par paquets */
+class BoundedLog {
+    constructor(attribute, saveDelayMs = SAVE_DELAY_MS, maxEntries = MAX_ENTRIES) {
+        this.attribute = attribute;
         this.saveDelayMs = saveDelayMs;
         this.maxEntries = maxEntries;
         this.model = null;
@@ -47,24 +49,21 @@ class CommandLog {
     /** branché au démarrage : reprend le journal déjà enregistré */
     start(organModel) {
         this.model = organModel;
-        const attr = organModel === null || organModel === void 0 ? void 0 : organModel[exports.COMMAND_LOG_ATTR];
+        const attr = organModel === null || organModel === void 0 ? void 0 : organModel[this.attribute];
         const saved = parseJsonList(attr && typeof attr.get === "function" ? attr.get() : "[]");
         this.entries = [...saved, ...this.entries].slice(-this.maxEntries);
     }
     list() {
         return this.entries.slice();
     }
-    record(target, details) {
-        var _a, _b, _c, _d;
-        const entry = Object.assign({ at: Date.now(), address: target.address, deviceId: target.deviceId, type: Number((_a = target.objectId) === null || _a === void 0 ? void 0 : _a.type), instance: Number((_b = target.objectId) === null || _b === void 0 ? void 0 : _b.instance) }, details);
-        if (entry.error)
-            entry.error = String(entry.error).slice(0, 200);
+    push(entry) {
+        var _a, _b;
         this.entries.push(entry);
         if (this.entries.length > this.maxEntries)
             this.entries.splice(0, this.entries.length - this.maxEntries);
         if (!this.timer && this.model) {
             this.timer = setTimeout(() => this.flush(), this.saveDelayMs);
-            (_d = (_c = this.timer).unref) === null || _d === void 0 ? void 0 : _d.call(_c);
+            (_b = (_a = this.timer).unref) === null || _b === void 0 ? void 0 : _b.call(_a);
         }
     }
     /** écrit tout de suite (arrêt de l'organ) */
@@ -75,7 +74,20 @@ class CommandLog {
         this.timer = null;
         if (!this.model || !pending)
             return;
-        setJsonAttr(this.model, exports.COMMAND_LOG_ATTR, this.entries);
+        setJsonAttr(this.model, this.attribute, this.entries);
+    }
+}
+exports.BoundedLog = BoundedLog;
+class CommandLog extends BoundedLog {
+    constructor(saveDelayMs, maxEntries) {
+        super(exports.COMMAND_LOG_ATTR, saveDelayMs, maxEntries);
+    }
+    record(target, details) {
+        var _a, _b;
+        const entry = Object.assign({ at: Date.now(), address: target.address, deviceId: target.deviceId, type: Number((_a = target.objectId) === null || _a === void 0 ? void 0 : _a.type), instance: Number((_b = target.objectId) === null || _b === void 0 ? void 0 : _b.instance) }, details);
+        if (entry.error)
+            entry.error = String(entry.error).slice(0, 200);
+        this.push(entry);
     }
 }
 exports.CommandLog = CommandLog;

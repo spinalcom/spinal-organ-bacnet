@@ -89,6 +89,7 @@ const indicatorConfiguration_1 = require("../indicators/indicatorConfiguration")
 const DevicePingMonitor_1 = require("../indicators/DevicePingMonitor");
 const communicationControlEndpoints_1 = require("../indicators/communicationControlEndpoints");
 const historyDeadband_1 = require("../utilities/historyDeadband");
+const eventLog_1 = require("./eventLog");
 function normalizeTimeSeriesSaveMode(value) {
     if (typeof value === "boolean")
         return value;
@@ -534,9 +535,17 @@ class SpinalDevice extends events_1.EventEmitter {
             const deviceName = this.device.name;
             try {
                 console.log(`[updateEndpoints] [${deviceName}] ===> updating endpoints for interval [${interval}]`);
-                const objectListDetails = yield this._readMonitoredValues(children);
-                if (!objectListDetails || objectListDetails.length === 0)
-                    throw new Error("Failed to retreive endpoints on device");
+                let objectListDetails;
+                try {
+                    objectListDetails = yield this._readMonitoredValues(children);
+                    if (!objectListDetails || objectListDetails.length === 0)
+                        throw new Error("Failed to retreive endpoints on device");
+                }
+                catch (error) {
+                    eventLog_1.eventLog.deviceFailed(this.device, error);
+                    throw error;
+                }
+                eventLog_1.eventLog.deviceAnswered(this.device);
                 if (!this._bmsDevice || !this._network)
                     throw new Error("BMS Device or network is not defined, cannot update endpoints");
                 const spinalDevice = this;

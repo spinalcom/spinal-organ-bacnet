@@ -56,12 +56,14 @@ export function metaOf(request: any): CommandMeta {
 	return result;
 }
 
-export class CommandLog {
+/** liste bornée gardée dans un attribut JSON du modèle de l'organ, écrite par paquets */
+export class BoundedLog<T> {
 	private model: any = null;
-	private entries: CommandEntry[] = [];
+	protected entries: T[] = [];
 	private timer: NodeJS.Timeout | null = null;
 
 	constructor(
+		private readonly attribute: string,
 		private readonly saveDelayMs = SAVE_DELAY_MS,
 		private readonly maxEntries = MAX_ENTRIES,
 	) {}
@@ -69,18 +71,16 @@ export class CommandLog {
 	/** branché au démarrage : reprend le journal déjà enregistré */
 	public start(organModel: any): void {
 		this.model = organModel;
-		const attr = organModel?.[COMMAND_LOG_ATTR];
-		const saved = parseJsonList<CommandEntry>(attr && typeof attr.get === "function" ? attr.get() : "[]");
+		const attr = organModel?.[this.attribute];
+		const saved = parseJsonList<T>(attr && typeof attr.get === "function" ? attr.get() : "[]");
 		this.entries = [...saved, ...this.entries].slice(-this.maxEntries);
 	}
 
-	public list(): CommandEntry[] {
+	public list(): T[] {
 		return this.entries.slice();
 	}
 
-	public record(target: { address: string; deviceId?: number; objectId: { type: any; instance: any } }, details: Omit<CommandEntry, "at" | "address" | "deviceId" | "type" | "instance"> & { at?: number }): void {
-		const entry: CommandEntry = { at: Date.now(), address: target.address, deviceId: target.deviceId, type: Number(target.objectId?.type), instance: Number(target.objectId?.instance), ...details };
-		if (entry.error) entry.error = String(entry.error).slice(0, 200);
+	protected push(entry: T): void {
 		this.entries.push(entry);
 		if (this.entries.length > this.maxEntries) this.entries.splice(0, this.entries.length - this.maxEntries);
 		if (!this.timer && this.model) {
@@ -95,7 +95,19 @@ export class CommandLog {
 		const pending = !!this.timer;
 		this.timer = null;
 		if (!this.model || !pending) return;
-		setJsonAttr(this.model, COMMAND_LOG_ATTR, this.entries);
+		setJsonAttr(this.model, this.attribute, this.entries);
+	}
+}
+
+export class CommandLog extends BoundedLog<CommandEntry> {
+	constructor(saveDelayMs?: number, maxEntries?: number) {
+		super(COMMAND_LOG_ATTR, saveDelayMs, maxEntries);
+	}
+
+	public record(target: { address: string; deviceId?: number; objectId: { type: any; instance: any } }, details: Omit<CommandEntry, "at" | "address" | "deviceId" | "type" | "instance"> & { at?: number }): void {
+		const entry: CommandEntry = { at: Date.now(), address: target.address, deviceId: target.deviceId, type: Number(target.objectId?.type), instance: Number(target.objectId?.instance), ...details };
+		if (entry.error) entry.error = String(entry.error).slice(0, 200);
+		this.push(entry);
 	}
 }
 

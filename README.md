@@ -155,6 +155,9 @@ BACnet/IP has no authentication, so keep them on a dedicated network or behind a
     error ends the process after 10 s so that PM2 restarts it.
 -   **Command log**: the last 300 commands are kept in the organ model (`commandLog`). The user name is declared by the
     Studio; it is an operating trace, not proof of identity.
+-   **Event log**: alarms appearing / disappearing and devices lost (3 consecutive failed reads) / back are written to the
+    organ log (`[événement]` lines, even without `DEBUG_LOGS`) and kept in the organ model (`eventLog`, last 300). Only
+    monitored points are seen, while the organ is running; a device monitored by COV only is not tracked for loss.
 -   **Temporary commands**: the organ releases the priority when the delay expires (`timedReleases`, resumed after a
     restart), only if the priority still holds the written value.
 -   **History deadband**: `historyDeadband` on a device listener (`"0.5"` or `"2%"`), "on change" history, analog values.

@@ -85,6 +85,7 @@ const config_1 = require("./config");
 const organRegistration_1 = require("./utilities/organRegistration");
 const serviceElection_1 = require("./utilities/serviceElection");
 const commandLog_1 = require("./modules/commandLog");
+const eventLog_1 = require("./modules/eventLog");
 const SpinalPilot_1 = require("./modules/SpinalPilot");
 const shutdown_1 = require("./utilities/shutdown");
 const { launchBacnetService, SERVICE_NAME } = bacnetService;
@@ -92,7 +93,7 @@ const { launchBacnetService, SERVICE_NAME } = bacnetService;
 const STARTUP_ERROR_EXIT_DELAY_MS = 10000;
 (0, debugLog_1.configureLogging)();
 const shutdown = (0, shutdown_1.createShutdown)({
-    before: [() => BacnetUtilities_1.default.prepareShutdown(), () => SpinalPilot_1.timedReleases.stop(), () => commandLog_1.commandLog.flush()],
+    before: [() => BacnetUtilities_1.default.prepareShutdown(), () => SpinalPilot_1.timedReleases.stop(), () => commandLog_1.commandLog.flush(), () => eventLog_1.eventLog.flush()],
     stopService: (timeoutMs) => __awaiter(void 0, void 0, void 0, function* () {
         // absent d'une copie plus ancienne du service : il s'arrête alors avec le processus, comme avant
         const stop = bacnetService.stopBacnetService;
@@ -192,6 +193,7 @@ spinalConnectorService
         });
     }
     commandLog_1.commandLog.start(organModel); // avant les commandes : reprend le journal enregistré
+    eventLog_1.eventLog.start(organModel); // avant la supervision : alarmes et automates perdus
     (0, Functions_1.bindAllModels)(organModel);
     SpinalPilot_1.timedReleases.start(organModel); // commandes temporaires à relâcher, même échues pendant l'arrêt
     UnansweredTargets_1.unansweredWatch.start(organModel); // IP de découverte sans réponse : resondées périodiquement

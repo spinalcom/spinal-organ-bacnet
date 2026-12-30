@@ -39,6 +39,8 @@ const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-vie
 const spinal_models_documentation_1 = require("spinal-models-documentation");
 const SpinalDevice_1 = require("../modules/SpinalDevice");
 const historyDeadband_1 = require("./historyDeadband");
+const eventLog_1 = require("../modules/eventLog");
+const alarmPoints_1 = require("./alarmPoints");
 const GlobalVariables_1 = require("./GlobalVariables");
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const Functions_1 = require("./Functions");
@@ -273,12 +275,15 @@ class SpinalNetworkUtilitiesClass {
             for (const child of children) {
                 const endpointKey = `${child.type}_${child.id}`;
                 const endpointNode = endpointsObj[endpointKey];
+                // point tout ou rien en erreur : la dernière valeur connue est gardée (vide serait affiché « 0 »)
+                if (endpointNode && child.currentValue === "" && (0, alarmPoints_1.isBinaryType)(child.type))
+                    continue;
                 if (endpointNode) {
                     const saveTimeSeries = spinalDevice.shouldSaveTimeSeries({ instance: child.id, type: child.type });
                     updates.push({
                         endpointNode,
                         currentValue: child.currentValue,
-                        promise: this._updateEndpointNodeValue(endpointNode, child.currentValue, saveTimeSeries, false, (0, historyDeadband_1.isAnalogType)(child.type) ? deadband : null),
+                        promise: this._updateEndpointNodeValue(endpointNode, child.currentValue, saveTimeSeries, false, (0, historyDeadband_1.isAnalogType)(child.type) ? deadband : null, (0, alarmPoints_1.isAlarmType)(child.type) ? (previous) => eventLog_1.eventLog.pointRead(spinalDevice.device, child, endpointNode, previous) : undefined),
                     });
                 }
                 else {
@@ -303,7 +308,7 @@ class SpinalNetworkUtilitiesClass {
         });
     }
     _updateEndpointNodeValue(endpointNode_1, newValue_1) {
-        return __awaiter(this, arguments, void 0, function* (endpointNode, newValue, saveTimeSeries = false, itsBitStringChild = false, deadband = null) {
+        return __awaiter(this, arguments, void 0, function* (endpointNode, newValue, saveTimeSeries = false, itsBitStringChild = false, deadband = null, onRead) {
             var _a;
             const element = yield endpointNode.getElement(true);
             if (!element) {
@@ -311,12 +316,14 @@ class SpinalNetworkUtilitiesClass {
                 return false;
             }
             const previousValue = (_a = element.currentValue) === null || _a === void 0 ? void 0 : _a.get();
+            onRead === null || onRead === void 0 ? void 0 : onRead(previousValue);
             const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && (0, historyDeadband_1.shouldSaveChange)(endpointNode, previousValue, newValue, deadband));
             if (element.currentValue)
                 element.currentValue.set(newValue);
             if (endpointNode.info.currentValue)
                 endpointNode.info.currentValue.set(newValue);
-            if (shouldSaveTimeSeries && (typeof newValue === "number" || typeof newValue === "boolean" || !isNaN(newValue))) {
+            // "" : point en erreur, à ne pas historiser comme un zéro
+            if (shouldSaveTimeSeries && newValue !== "" && (typeof newValue === "number" || typeof newValue === "boolean" || !isNaN(newValue))) {
                 spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(endpointNode);
                 const timeSeriesService = this.getTimeSeriesInstance();
                 yield timeSeriesService.pushFromEndpoint(endpointNode.getId().get(), Number(newValue));

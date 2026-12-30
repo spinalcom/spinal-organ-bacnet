@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.9.0
+
+### Journal des événements
+- Alarmes apparues ou disparues et automates perdus ou revenus : une ligne `[événement]` dans le log de l'organ (même sans `DEBUG_LOGS`), et les 300 derniers dans son modèle (attribut `eventLog`), affichés par l'assistant du Studio 2.4.0.
+- Alarmes reconnues par leur nom, comme dans l'assistant. Seuls les points supervisés sont vus, à leur fréquence de lecture près, et quand l'organ tourne.
+- Un automate est perdu après 3 lectures de suite sans réponse ; une panne du service BACnet ne compte pas. Un automate dont tous les points sont en COV n'est pas suivi.
+
+### Points en erreur
+- Un point tout ou rien en erreur garde sa dernière valeur connue, et une valeur en erreur n'est plus historisée comme un zéro.
+- Demande le service 1.5.1, qui ne prend plus une confirmation d'écriture en retard pour celle d'une écriture plus récente.
+
 ## 3.8.0
 
 ### Accès au service BACnet : clé partagée

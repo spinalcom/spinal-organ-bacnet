@@ -54,7 +54,7 @@ export function bindAllModels(organModel: SpinalOrganConfigModel) {
 	bindAllBacnetValues(organModel);
 
 	// annonce à l'assistant du Studio : lecture en lot (parallèle, modes, battement de cœur) disponible
-	publishOrganFeatures(organModel, [...OBJECT_READ_FEATURES, ...COMMISSIONING_FEATURES, ...PILOT_FEATURES, "historyDeadband"]);
+	publishOrganFeatures(organModel, [...OBJECT_READ_FEATURES, ...COMMISSIONING_FEATURES, ...PILOT_FEATURES, "historyDeadband", "eventLog"]);
 }
 
 export function publishOrganFeatures(organModel: SpinalOrganConfigModel, features: string[]) {

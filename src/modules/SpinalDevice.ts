@@ -45,6 +45,7 @@ import { DevicePingMonitor } from "../indicators/DevicePingMonitor";
 import { getEnabledCommunicationControlProfiles } from "../indicators/communicationControlEndpoints";
 
 import { Deadband, readListenerDeadband } from "../utilities/historyDeadband";
+import { eventLog } from "./eventLog";
 
 export type TimeSeriesSaveMode = boolean | "onChange";
 
@@ -537,8 +538,15 @@ export class SpinalDevice extends EventEmitter {
 
 		try {
 			console.log(`[updateEndpoints] [${deviceName}] ===> updating endpoints for interval [${interval}]`);
-			const objectListDetails = await this._readMonitoredValues(children);
-			if (!objectListDetails || objectListDetails.length === 0) throw new Error("Failed to retreive endpoints on device");
+			let objectListDetails: Awaited<ReturnType<SpinalDevice["_readMonitoredValues"]>>;
+			try {
+				objectListDetails = await this._readMonitoredValues(children);
+				if (!objectListDetails || objectListDetails.length === 0) throw new Error("Failed to retreive endpoints on device");
+			} catch (error) {
+				eventLog.deviceFailed(this.device, error);
+				throw error;
+			}
+			eventLog.deviceAnswered(this.device);
 
 			if (!this._bmsDevice || !this._network) throw new Error("BMS Device or network is not defined, cannot update endpoints");
 
