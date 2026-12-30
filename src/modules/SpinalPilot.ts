@@ -40,7 +40,7 @@ import { isTimedWriteRequest, ITimedWriteRequest, targetKey, TimedReleases } fro
 const isResultRequest = (r: any) => isPointStatusRequest(r) || isHealthRequest(r) || isTimedWriteRequest(r) || isPriorityReadRequest(r) || isPriorityReleaseRequest(r) || isPresentValueReadRequest(r) || isWriteCheckRequest(r);
 
 /** fonctionnalités annoncées au Studio (attribut bacnetFeatures de l'organ) */
-export const PILOT_FEATURES = ["pointStatus", "timedWrite", "commandLog", "health"];
+export const PILOT_FEATURES = ["pointStatus", "timedWrite", "commandLog", "health", "pointValues"];
 
 const serviceCanRelease = () => BacnetUtilities.getServiceInfo().capabilities.includes(RELEASE_CAPABILITY);
 
@@ -175,7 +175,7 @@ class SpinalPilot {
 			// état réel des points (alarme, défaut, forcé localement, hors service) et libellés : aucune écriture
 			if (requests.every(isPointStatusRequest)) {
 				const results = [];
-				for (const request of requests as unknown as IPointStatusRequest[]) results.push(await readPointStatus(request, (device, objects, texts) => BacnetUtilities.getPointStatus(device, objects, texts)));
+				for (const request of requests as unknown as IPointStatusRequest[]) results.push(await readPointStatus(request, (device, objects, texts, values) => BacnetUtilities.getPointStatus(device, objects, texts, values)));
 				setPilotResult(pilot, JSON.stringify(results));
 				pilot.changeState(PILOT_STATES.success);
 				return;

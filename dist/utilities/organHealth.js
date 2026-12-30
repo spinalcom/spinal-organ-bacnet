@@ -42,25 +42,16 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ORGAN_VERSION = void 0;
 exports.isHealthRequest = isHealthRequest;
 exports.collectHealth = collectHealth;
 /*
  * Santé de l'organ, lue à la demande du Studio (onglet Organ) : versions, mémoire, files d'attente, service BACnet.
  */
 const v8 = __importStar(require("node:v8"));
-const path = __importStar(require("node:path"));
+const versions_1 = require("./versions");
 function isHealthRequest(request) {
     return !!request && typeof request === "object" && !!request.read && request.read.kind === "health";
 }
-exports.ORGAN_VERSION = (() => {
-    try {
-        return require(path.resolve(__dirname, "../../package.json")).version;
-    }
-    catch (_a) {
-        return "inconnue";
-    }
-})();
 const mb = (bytes) => Math.round(bytes / (1024 * 1024));
 function collectHealth(sources) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -74,10 +65,13 @@ function collectHealth(sources) {
         catch (error) {
             service = Object.assign(Object.assign({}, service), { ok: false, error: String((error === null || error === void 0 ? void 0 : error.message) || error) });
         }
+        // l'organ suit une branche du service : la version attendue signale une installation incomplète
+        service.expectedVersion = versions_1.MIN_SERVICE_VERSION;
+        service.outdated = (0, versions_1.isServiceOutdated)(service.version);
         return {
             readAt: Date.now(),
             organ: {
-                version: exports.ORGAN_VERSION,
+                version: versions_1.ORGAN_VERSION,
                 node: process.version,
                 uptimeS: Math.round(process.uptime()),
                 memory: { rssMB: mb(memory.rss), heapMB: mb(memory.heapUsed), heapLimitMB: mb(v8.getHeapStatistics().heap_size_limit) },

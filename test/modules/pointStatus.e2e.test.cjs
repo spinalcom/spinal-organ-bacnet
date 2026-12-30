@@ -74,6 +74,27 @@ test("état : hors service signalé, objet inconnu sans effet sur les autres, li
 	assert.ok(result[0].readAt > 0);
 });
 
+test("alarmes relues : valeur et état dans la même demande, refus clair avec un service plus ancien", async () => {
+	const BI1 = { type: 3, instance: 1 };
+	const request = { read: { ...status([BI1, AI1]).read, values: true } };
+	const { state, result } = await run([request]);
+	assert.equal(state, "success");
+	assert.equal(result[0].points[0].value, false);
+	assert.equal(result[0].points[0].flags.inAlarm, true);
+	assert.equal(typeof result[0].points[1].value, "number");
+	assert.equal((await run([status([BI1])])).result[0].points[0].value, undefined, "sans valeur si elle n'est pas demandée");
+	const info = BacnetUtilities.getServiceInfo();
+	const capabilities = info.capabilities;
+	info.capabilities = capabilities.filter((c) => c !== "pointValues");
+	try {
+		const old = await run([request]);
+		assert.equal(old.state, "error");
+		assert.match(old.result.error, /trop ancien/);
+	} finally {
+		info.capabilities = capabilities;
+	}
+});
+
 test("état refusé clairement si le service ne sait pas le lire", async () => {
 	const info = BacnetUtilities.getServiceInfo();
 	const capabilities = info.capabilities;

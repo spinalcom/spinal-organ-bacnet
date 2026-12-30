@@ -69,6 +69,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BacnetUtilities = void 0;
+const versions_1 = require("./versions");
 const pointStatus_1 = require("./pointStatus");
 const priorityArray_1 = require("./priorityArray");
 const bacstack_1 = __importDefault(require("bacstack"));
@@ -167,6 +168,8 @@ class BacnetUtilitiesClass {
                     capabilities: Array.isArray(info === null || info === void 0 ? void 0 : info.capabilities) ? info.capabilities : [],
                 };
                 console.log(`[handshake] BACnet service v${this._serviceInfo.version}, protocol ${this._serviceInfo.protocol} (${this._serviceInfo.capabilities.join(", ")})`);
+                if ((0, versions_1.isServiceOutdated)(this._serviceInfo.version))
+                    console.warn(`[handshake] service BACnet v${this._serviceInfo.version} plus ancien que la version attendue par cet organ (v${versions_1.MIN_SERVICE_VERSION}) : mettez à jour spinal-bacnet-service.`);
             }
             catch (error) {
                 this._serviceInfo = { protocol: 1, version: "unknown", capabilities: [] };
@@ -398,12 +401,14 @@ class BacnetUtilitiesClass {
     readPropertyRaw(address, sadr, objectId, property) {
         return this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, property]);
     }
-    /** État réel (Status_Flags, Reliability) et libellés des objets ; lecture seule. */
+    /** État réel (Status_Flags, Reliability), libellés et valeur (`values`) des objets ; lecture seule. */
     getPointStatus(device_1, objects_1) {
-        return __awaiter(this, arguments, void 0, function* (device, objects, texts = false) {
+        return __awaiter(this, arguments, void 0, function* (device, objects, texts = false, values = false) {
             if (!this._serviceInfo.capabilities.includes(pointStatus_1.POINT_STATUS_CAPABILITY))
                 throw new Error("service BACnet trop ancien pour lire l'état des points : mettez-le à jour");
-            return this._sendDataToBacnetServer("getPointStatus", [device, objects, { texts }]);
+            if (values && !this._serviceInfo.capabilities.includes(pointStatus_1.POINT_VALUES_CAPABILITY))
+                throw new Error("service BACnet trop ancien pour relire les alarmes : mettez-le à jour");
+            return this._sendDataToBacnetServer("getPointStatus", [device, objects, { texts, values }]);
         });
     }
     sendPilotRequest(request) {

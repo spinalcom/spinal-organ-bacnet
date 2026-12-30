@@ -22,7 +22,8 @@
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
 
-import { POINT_STATUS_CAPABILITY, PointStatus } from "./pointStatus";
+import { isServiceOutdated, MIN_SERVICE_VERSION } from "./versions";
+import { POINT_STATUS_CAPABILITY, POINT_VALUES_CAPABILITY, PointStatus } from "./pointStatus";
 import { formatPriorityArray, PriorityArrayResult, PROP_PRIORITY_ARRAY, PROP_RELINQUISH_DEFAULT } from "./priorityArray";
 import bacnet from "bacstack";
 import { PropertyNames, ObjectTypesCode } from "./GlobalVariables";
@@ -209,6 +210,7 @@ class BacnetUtilitiesClass {
 				capabilities: Array.isArray(info?.capabilities) ? info.capabilities : [],
 			};
 			console.log(`[handshake] BACnet service v${this._serviceInfo.version}, protocol ${this._serviceInfo.protocol} (${this._serviceInfo.capabilities.join(", ")})`);
+			if (isServiceOutdated(this._serviceInfo.version)) console.warn(`[handshake] service BACnet v${this._serviceInfo.version} plus ancien que la version attendue par cet organ (v${MIN_SERVICE_VERSION}) : mettez à jour spinal-bacnet-service.`);
 		} catch (error) {
 			this._serviceInfo = { protocol: 1, version: "unknown", capabilities: [] };
 			console.warn(
@@ -450,10 +452,11 @@ class BacnetUtilitiesClass {
 		return this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, property]);
 	}
 
-	/** État réel (Status_Flags, Reliability) et libellés des objets ; lecture seule. */
-	public async getPointStatus(device: IDevice, objects: { type: number; instance: number }[], texts: boolean = false): Promise<PointStatus[]> {
+	/** État réel (Status_Flags, Reliability), libellés et valeur (`values`) des objets ; lecture seule. */
+	public async getPointStatus(device: IDevice, objects: { type: number; instance: number }[], texts: boolean = false, values: boolean = false): Promise<PointStatus[]> {
 		if (!this._serviceInfo.capabilities.includes(POINT_STATUS_CAPABILITY)) throw new Error("service BACnet trop ancien pour lire l'état des points : mettez-le à jour");
-		return this._sendDataToBacnetServer("getPointStatus", [device, objects, { texts }]);
+		if (values && !this._serviceInfo.capabilities.includes(POINT_VALUES_CAPABILITY)) throw new Error("service BACnet trop ancien pour relire les alarmes : mettez-le à jour");
+		return this._sendDataToBacnetServer("getPointStatus", [device, objects, { texts, values }]);
 	}
 
 	public sendPilotRequest(request: any): Promise<any> {

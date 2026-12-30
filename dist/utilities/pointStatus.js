@@ -20,12 +20,14 @@ var __rest = (this && this.__rest) || function (s, e) {
     return t;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATE_LABELS_ATTR = exports.POINT_STATUS_CAPABILITY = void 0;
+exports.STATE_LABELS_ATTR = exports.POINT_VALUES_CAPABILITY = exports.POINT_STATUS_CAPABILITY = void 0;
 exports.isPointStatusRequest = isPointStatusRequest;
 exports.labelsOf = labelsOf;
 exports.readPointStatus = readPointStatus;
 exports.saveStateLabels = saveStateLabels;
 exports.POINT_STATUS_CAPABILITY = "pointStatus";
+/** le service sait lire Present_Value avec l'état */
+exports.POINT_VALUES_CAPABILITY = "pointValues";
 exports.STATE_LABELS_ATTR = "stateLabels";
 const MAX_OBJECTS = 100;
 function isPointStatusRequest(request) {
@@ -49,7 +51,7 @@ function readPointStatus(_a, reader_1) {
         if (read.objects.length > MAX_OBJECTS)
             throw new Error(`trop d'objets dans une demande (${MAX_OBJECTS} au plus)`);
         const objects = read.objects.map(({ type, instance }) => ({ type: Number(type), instance: Number(instance) }));
-        const list = yield reader({ address: read.address, SADR: read.SADR, deviceId: read.deviceId }, objects, !!read.texts);
+        const list = yield reader({ address: read.address, SADR: read.SADR, deviceId: read.deviceId }, objects, !!read.texts, !!read.values);
         const points = list.map((_a) => {
             var { stateText, activeText, inactiveText } = _a, status = __rest(_a, ["stateText", "activeText", "inactiveText"]);
             const labels = labelsOf({ stateText, activeText, inactiveText });

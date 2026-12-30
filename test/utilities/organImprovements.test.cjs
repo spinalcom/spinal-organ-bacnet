@@ -4,6 +4,7 @@ const { parseDeadband, exceedsDeadband, shouldSaveChange, isAnalogType, readList
 const { createShutdown } = require("../../dist/utilities/shutdown");
 const { labelsOf, saveStateLabels } = require("../../dist/utilities/pointStatus");
 const { collectHealth } = require("../../dist/utilities/organHealth");
+const { isServiceOutdated, MIN_SERVICE_VERSION } = require("../../dist/utilities/versions");
 const { SpinalNetworkUtilities } = require("../../dist/utilities/SpinalNetworkUtilities");
 
 test("seuil : absolu, relatif, absent ou invalide", () => {
@@ -90,4 +91,26 @@ test("santé : service muet signalé sans faire échouer la page", async () => {
 	assert.equal(health.organ.version, require("../../package.json").version);
 	assert.ok(health.organ.memory.rssMB > 0);
 	assert.equal(health.monitoring.devices, 3);
+});
+
+test("version du service : plus ancienne que celle attendue par l'organ, signalée dans la santé", async () => {
+	assert.ok(isServiceOutdated("1.3.9", "1.4.0"));
+	assert.ok(isServiceOutdated("unknown", "1.4.0"), "service d'avant la poignée de main");
+	for (const v of ["1.4.0", "1.4.1", "1.10.0", "2.0.0"]) assert.ok(!isServiceOutdated(v, "1.4.0"), v);
+	assert.ok(!isServiceOutdated("1.0.0", ""), "aucune version attendue");
+	assert.match(MIN_SERVICE_VERSION, /^\d+\.\d+\.\d+$/);
+	const installed = require("spinal-bacnet-service/package.json").version;
+	assert.ok(!isServiceOutdated(installed), `service installé ${installed}, attendu ${MIN_SERVICE_VERSION}`);
+	const source = {
+		serviceInfo: () => ({ protocol: 2, version: "1.0.0", capabilities: [] }),
+		service: async () => ({ version: "1.0.0", reducedPackets: [{ address: "10.0.0.1", maxBytes: 1024 }] }),
+		hostsService: () => true,
+		monitoring: () => ({ devices: 0, intervals: 0 }),
+		objectReads: () => ({ waiting: 0, running: 0 }),
+		timedReleases: () => 0,
+	};
+	const { service } = await collectHealth(source);
+	assert.equal(service.outdated, true);
+	assert.equal(service.expectedVersion, MIN_SERVICE_VERSION);
+	assert.equal(service.reducedPackets.length, 1);
 });

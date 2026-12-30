@@ -2,7 +2,7 @@
  * Santé de l'organ, lue à la demande du Studio (onglet Organ) : versions, mémoire, files d'attente, service BACnet.
  */
 import * as v8 from "node:v8";
-import * as path from "node:path";
+import { isServiceOutdated, MIN_SERVICE_VERSION, ORGAN_VERSION } from "./versions";
 
 export interface IHealthRequest {
 	read: { kind: "health" };
@@ -11,14 +11,6 @@ export interface IHealthRequest {
 export function isHealthRequest(request: any): request is IHealthRequest {
 	return !!request && typeof request === "object" && !!request.read && request.read.kind === "health";
 }
-
-export const ORGAN_VERSION: string = (() => {
-	try {
-		return require(path.resolve(__dirname, "../../package.json")).version;
-	} catch {
-		return "inconnue";
-	}
-})();
 
 const mb = (bytes: number) => Math.round(bytes / (1024 * 1024));
 
@@ -41,6 +33,9 @@ export async function collectHealth(sources: HealthSources) {
 	} catch (error: any) {
 		service = { ...service, ok: false, error: String(error?.message || error) };
 	}
+	// l'organ suit une branche du service : la version attendue signale une installation incomplète
+	service.expectedVersion = MIN_SERVICE_VERSION;
+	service.outdated = isServiceOutdated(service.version);
 	return {
 		readAt: Date.now(),
 		organ: {

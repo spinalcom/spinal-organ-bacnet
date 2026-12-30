@@ -9,6 +9,8 @@ import { SpinalNode } from "spinal-model-graph";
 import { IDevice } from "../Interfaces";
 
 export const POINT_STATUS_CAPABILITY = "pointStatus";
+/** le service sait lire Present_Value avec l'état */
+export const POINT_VALUES_CAPABILITY = "pointValues";
 export const STATE_LABELS_ATTR = "stateLabels";
 const MAX_OBJECTS = 100;
 
@@ -17,6 +19,8 @@ export interface PointStatus {
 	instance: number;
 	flags?: { inAlarm: boolean; fault: boolean; overridden: boolean; outOfService: boolean };
 	reliability?: number;
+	/** Present_Value, lue avec l'état sur demande */
+	value?: boolean | string | number;
 	stateText?: string[];
 	activeText?: string;
 	inactiveText?: string;
@@ -24,7 +28,7 @@ export interface PointStatus {
 }
 
 export interface IPointStatusRequest {
-	read: { kind: "pointStatus"; address: string; SADR?: any; deviceId?: number; objects: { type: number; instance: number }[]; texts?: boolean };
+	read: { kind: "pointStatus"; address: string; SADR?: any; deviceId?: number; objects: { type: number; instance: number }[]; texts?: boolean; values?: boolean };
 }
 
 export function isPointStatusRequest(request: any): request is IPointStatusRequest {
@@ -44,12 +48,12 @@ export function labelsOf(status: Pick<PointStatus, "stateText" | "activeText" | 
 	return Object.keys(labels).length ? labels : null;
 }
 
-type StatusReader = (device: any, objects: { type: number; instance: number }[], texts: boolean) => Promise<PointStatus[]>;
+type StatusReader = (device: any, objects: { type: number; instance: number }[], texts: boolean, values?: boolean) => Promise<PointStatus[]>;
 
 export async function readPointStatus({ read }: IPointStatusRequest, reader: StatusReader): Promise<{ points: (PointStatus & { labels?: Record<string, string> })[]; readAt: number }> {
 	if (read.objects.length > MAX_OBJECTS) throw new Error(`trop d'objets dans une demande (${MAX_OBJECTS} au plus)`);
 	const objects = read.objects.map(({ type, instance }) => ({ type: Number(type), instance: Number(instance) }));
-	const list = await reader({ address: read.address, SADR: read.SADR, deviceId: read.deviceId }, objects, !!read.texts);
+	const list = await reader({ address: read.address, SADR: read.SADR, deviceId: read.deviceId }, objects, !!read.texts, !!read.values);
 	const points = list.map(({ stateText, activeText, inactiveText, ...status }) => {
 		const labels = labelsOf({ stateText, activeText, inactiveText });
 		return labels ? { ...status, labels } : status;

@@ -61,7 +61,7 @@ const TimedReleases_1 = require("./TimedReleases");
 /** demandes du Studio qui renvoient un résultat (lectures, relâchements, tests de commissioning) */
 const isResultRequest = (r) => (0, pointStatus_1.isPointStatusRequest)(r) || (0, organHealth_1.isHealthRequest)(r) || (0, TimedReleases_1.isTimedWriteRequest)(r) || (0, priorityArray_1.isPriorityReadRequest)(r) || (0, priorityArray_1.isPriorityReleaseRequest)(r) || (0, commissioningTests_1.isPresentValueReadRequest)(r) || (0, commissioningTests_1.isWriteCheckRequest)(r);
 /** fonctionnalités annoncées au Studio (attribut bacnetFeatures de l'organ) */
-exports.PILOT_FEATURES = ["pointStatus", "timedWrite", "commandLog", "health"];
+exports.PILOT_FEATURES = ["pointStatus", "timedWrite", "commandLog", "health", "pointValues"];
 const serviceCanRelease = () => BacnetUtilities_1.default.getServiceInfo().capabilities.includes(priorityArray_1.RELEASE_CAPABILITY);
 /** commandes temporaires : relâchées par l'organ à l'échéance */
 exports.timedReleases = new TimedReleases_1.TimedReleases({
@@ -187,7 +187,7 @@ class SpinalPilot {
                 if (requests.every(pointStatus_1.isPointStatusRequest)) {
                     const results = [];
                     for (const request of requests)
-                        results.push(yield (0, pointStatus_1.readPointStatus)(request, (device, objects, texts) => BacnetUtilities_1.default.getPointStatus(device, objects, texts)));
+                        results.push(yield (0, pointStatus_1.readPointStatus)(request, (device, objects, texts, values) => BacnetUtilities_1.default.getPointStatus(device, objects, texts, values)));
                     setPilotResult(pilot, JSON.stringify(results));
                     pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
                     return;

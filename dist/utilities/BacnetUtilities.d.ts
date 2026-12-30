@@ -110,11 +110,11 @@ declare class BacnetUtilitiesClass {
     readPriorityArray(address: string, sadr: BacnetSadr, objectId: IObjectId): Promise<PriorityArrayResult>;
     /** ReadProperty brut (bacstack : { values: [{ type, value }] }) */
     readPropertyRaw(address: string, sadr: BacnetSadr, objectId: IObjectId, property: number): Promise<any>;
-    /** État réel (Status_Flags, Reliability) et libellés des objets ; lecture seule. */
+    /** État réel (Status_Flags, Reliability), libellés et valeur (`values`) des objets ; lecture seule. */
     getPointStatus(device: IDevice, objects: {
         type: number;
         instance: number;
-    }[], texts?: boolean): Promise<PointStatus[]>;
+    }[], texts?: boolean, values?: boolean): Promise<PointStatus[]>;
     sendPilotRequest(request: any): Promise<any>;
     _getObjValue(value: any): boolean | string | number;
     _getPropertyNameByCode(type: number): string | undefined;

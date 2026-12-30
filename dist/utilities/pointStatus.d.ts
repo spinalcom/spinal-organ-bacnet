@@ -1,6 +1,8 @@
 import { SpinalNode } from "spinal-model-graph";
 import { IDevice } from "../Interfaces";
 export declare const POINT_STATUS_CAPABILITY = "pointStatus";
+/** le service sait lire Present_Value avec l'état */
+export declare const POINT_VALUES_CAPABILITY = "pointValues";
 export declare const STATE_LABELS_ATTR = "stateLabels";
 export interface PointStatus {
     type: number;
@@ -12,6 +14,8 @@ export interface PointStatus {
         outOfService: boolean;
     };
     reliability?: number;
+    /** Present_Value, lue avec l'état sur demande */
+    value?: boolean | string | number;
     stateText?: string[];
     activeText?: string;
     inactiveText?: string;
@@ -28,6 +32,7 @@ export interface IPointStatusRequest {
             instance: number;
         }[];
         texts?: boolean;
+        values?: boolean;
     };
 }
 export declare function isPointStatusRequest(request: any): request is IPointStatusRequest;
@@ -36,7 +41,7 @@ export declare function labelsOf(status: Pick<PointStatus, "stateText" | "active
 type StatusReader = (device: any, objects: {
     type: number;
     instance: number;
-}[], texts: boolean) => Promise<PointStatus[]>;
+}[], texts: boolean, values?: boolean) => Promise<PointStatus[]>;
 export declare function readPointStatus({ read }: IPointStatusRequest, reader: StatusReader): Promise<{
     points: (PointStatus & {
         labels?: Record<string, string>;

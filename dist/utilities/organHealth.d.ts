@@ -4,7 +4,6 @@ export interface IHealthRequest {
     };
 }
 export declare function isHealthRequest(request: any): request is IHealthRequest;
-export declare const ORGAN_VERSION: string;
 export interface HealthSources {
     service: () => Promise<any>;
     serviceInfo: () => {

@@ -1,6 +1,13 @@
 # Changelog
 
-## Non publié
+## 3.7.0
+
+### Relecture des alarmes
+- La demande `pointStatus` accepte `values: true` : Present_Value est lue avec l'état, dans la même requête (capacité `pointValues` du service, annoncée au Studio).
+
+### Versions
+- `minBacnetServiceVersion` (package.json) : version du service attendue par cet organ. Un service plus ancien est signalé au démarrage et dans la santé (`service.expectedVersion`, `service.outdated`).
+- La santé transmet aussi `service.reducedPackets` : automates lus en paquets de 1024 octets parce que le réseau perd leurs grandes réponses.
 
 ### État réel des points et libellés des états
 - Demande `{ read: { kind: "pointStatus", address, SADR, deviceId, objects, texts } }` (100 objets au plus) : alarme, défaut, forçage local, hors service, fiabilité, et libellés des états sur demande. Demande un service qui annonce `pointStatus`.
