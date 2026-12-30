@@ -38,6 +38,7 @@ const spinal_model_graph_1 = require("spinal-model-graph");
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
 const spinal_models_documentation_1 = require("spinal-models-documentation");
 const SpinalDevice_1 = require("../modules/SpinalDevice");
+const historyDeadband_1 = require("./historyDeadband");
 const GlobalVariables_1 = require("./GlobalVariables");
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const Functions_1 = require("./Functions");
@@ -268,6 +269,7 @@ class SpinalNetworkUtilitiesClass {
                 endpointsObj = yield this._getAllEndpointsInGraph(deviceNode);
             }
             const updates = [];
+            const deadband = spinalDevice.historyDeadband();
             for (const child of children) {
                 const endpointKey = `${child.type}_${child.id}`;
                 const endpointNode = endpointsObj[endpointKey];
@@ -276,7 +278,7 @@ class SpinalNetworkUtilitiesClass {
                     updates.push({
                         endpointNode,
                         currentValue: child.currentValue,
-                        promise: this._updateEndpointNodeValue(endpointNode, child.currentValue, saveTimeSeries),
+                        promise: this._updateEndpointNodeValue(endpointNode, child.currentValue, saveTimeSeries, false, (0, historyDeadband_1.isAnalogType)(child.type) ? deadband : null),
                     });
                 }
                 else {
@@ -301,7 +303,7 @@ class SpinalNetworkUtilitiesClass {
         });
     }
     _updateEndpointNodeValue(endpointNode_1, newValue_1) {
-        return __awaiter(this, arguments, void 0, function* (endpointNode, newValue, saveTimeSeries = false, itsBitStringChild = false) {
+        return __awaiter(this, arguments, void 0, function* (endpointNode, newValue, saveTimeSeries = false, itsBitStringChild = false, deadband = null) {
             var _a;
             const element = yield endpointNode.getElement(true);
             if (!element) {
@@ -309,7 +311,7 @@ class SpinalNetworkUtilitiesClass {
                 return false;
             }
             const previousValue = (_a = element.currentValue) === null || _a === void 0 ? void 0 : _a.get();
-            const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && previousValue != newValue);
+            const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && (0, historyDeadband_1.shouldSaveChange)(endpointNode, previousValue, newValue, deadband));
             if (element.currentValue)
                 element.currentValue.set(newValue);
             if (endpointNode.info.currentValue)

@@ -101,7 +101,7 @@ export interface WriteCheckResult {
 	ms?: number;
 }
 
-function sameValue(a: PriorityValue, b: PriorityValue): boolean {
+export function sameValue(a: PriorityValue, b: PriorityValue): boolean {
 	if (a === b) return true;
 	const x = Number(a);
 	const y = Number(b);

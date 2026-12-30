@@ -63,7 +63,7 @@ function bindAllModels(organModel) {
     ///////////////// listen allbacnetvalues model to get bacnet values of devices
     bindAllBacnetValues(organModel);
     // annonce à l'assistant du Studio : lecture en lot (parallèle, modes, battement de cœur) disponible
-    publishOrganFeatures(organModel, [...SpinalObjectReader_1.OBJECT_READ_FEATURES, ...commissioningTests_1.COMMISSIONING_FEATURES]);
+    publishOrganFeatures(organModel, [...SpinalObjectReader_1.OBJECT_READ_FEATURES, ...commissioningTests_1.COMMISSIONING_FEATURES, ...SpinalPilot_1.PILOT_FEATURES, "historyDeadband"]);
 }
 function publishOrganFeatures(organModel, features) {
     const value = features.join(",");

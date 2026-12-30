@@ -35,6 +35,11 @@ declare class SpinalMonitoring {
      * Sans effet si l'automate n'est pas supervisé ou si le point n'est pas dans le graphe. Ne lève jamais d'erreur : la lecture périodique reste active.
      */
     refreshAfterWrite(request: any, delays?: number[]): Promise<void>;
+    /** nombre d'automates supervisés et d'intervalles de lecture (santé de l'organ) */
+    stats(): {
+        devices: number;
+        intervals: number;
+    };
     /** points du profil : tous, ceux en COV et les intervalles de lecture périodique */
     private _splitProfileData;
     /**

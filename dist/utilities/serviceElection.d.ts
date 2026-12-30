@@ -1,5 +1,9 @@
 export type ServiceMode = "auto" | "client";
 export type ServiceRole = "hosted" | "external";
+/** cet organ héberge-t-il le service BACnet en ce moment ? (arrêt propre, page de santé) */
+export declare const serviceHosting: {
+    here: boolean;
+};
 /**
  * `LAUNCH_OWN_BACNET_SERVICE` : `false` / `0` / `client` = toujours se connecter à un service existant ;
  * vide, `auto`, `true` ou `1` = mode « auto » (héberger le service si aucun n'écoute).

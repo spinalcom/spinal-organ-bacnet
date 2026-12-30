@@ -56,6 +56,8 @@ export declare function readDatabaseRevision(device: IDevice): Promise<number | 
  * Ne fait jamais échouer la lecture.
  */
 export declare function updateAutoProfile(job: ObjectReadJob): Promise<void>;
+/** Libellés des états (Marche / Arrêt, Auto / Manuel…) lus après les objets. Ne fait jamais échouer la lecture. */
+export declare function updateStateLabels({ device, node }: ObjectReadJob): Promise<void>;
 /**
  * Traite une demande : décide s'il faut lire (mode), lit, puis mémorise Database_Revision et la date
  * de lecture sur le nœud de l'automate (`info.databaseRevision`, `info.objectsReadAt`).

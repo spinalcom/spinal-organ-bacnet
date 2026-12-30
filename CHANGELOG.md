@@ -2,6 +2,38 @@
 
 ## Non publié
 
+### État réel des points et libellés des états
+- Demande `{ read: { kind: "pointStatus", address, SADR, deviceId, objects, texts } }` (100 objets au plus) : alarme, défaut, forçage local, hors service, fiabilité, et libellés des états sur demande. Demande un service qui annonce `pointStatus`.
+- Après une lecture d'objets, les libellés des binaires et multi-états sont gardés sur le nœud du point (attribut `stateLabels`, JSON valeur → libellé).
+
+### Journal des commandes
+- Écritures, relâchements, commandes temporaires et tests d'écriture sont gardés dans le modèle de l'organ (attribut `commandLog`, 300 dernières entrées) : date, utilisateur, automate, objet, valeur, priorité, résultat.
+- L'utilisateur est celui déclaré par le Studio (`meta.user`) : une trace d'exploitation, pas une preuve d'identité. Absent si la commande vient d'un autre programme.
+
+### Commande temporaire
+- Demande `{ timed: { kind: "write", …, durationS } }` (1 min à 7 jours) : l'organ écrit la valeur puis relâche la priorité à l'échéance.
+- L'échéance est enregistrée avant l'écriture (attribut `timedReleases`) et reprise après un redémarrage. La priorité n'est relâchée que si elle porte encore la valeur écrite ; une commande ou un relâchement manuel annule l'échéance. Automate injoignable : nouvel essai, de 30 s à 5 min d'écart.
+- Refusée sans rien écrire si l'objet n'a pas de tableau de priorités lisible ou si le service ne sait pas relâcher.
+
+### Historique : seuil de variation
+- Attribut `historyDeadband` du listener d'un automate : `"0.5"` (écart absolu) ou `"2%"` (relatif). En mode « Sur changement », une valeur analogique n'est historisée que si elle s'écarte assez de la dernière enregistrée. La valeur courante suit toujours. Après un redémarrage, la première valeur reçue sert de référence.
+
+### Santé de l'organ
+- Demande `{ read: { kind: "health" } }` : versions, durée de fonctionnement, mémoire, réponse et files du service, automates supervisés, lectures et commandes temporaires en attente.
+
+### Démarrage et arrêt
+- Correction : le bouton « Redémarrer l'organ » était indisponible quand pm2 avait donné l'identifiant 0 à l'organ.
+- Une erreur au démarrage arrête l'organ après 10 s (code 1), pour que pm2 le relance ; il restait actif sans rien faire. pm2 injoignable n'empêche plus de démarrer.
+- SIGINT / SIGTERM (pm2, Ctrl+C) : abonnements COV annulés et service hébergé arrêté avant de quitter.
+
+### Dépendances et tests automatiques
+- pm2 4 → 7 (client ; vérifié avec un démon pm2 5.3) ; `big-json`, `lodash.debounce`, `socket.io` et `ts-priority-queue`, inutilisés, retirés. `npm audit` hors développement : 26 vulnérabilités → 3 modérées (`uuid`, fonctions non utilisées par l'organ ; `semver`, dans pm2).
+- `three` reste : `spinal-env-viewer-plugin-forge` l'utilise sans le déclarer.
+- GitHub Actions : compilation et tests à chaque push et pull request.
+
+### Pilotage : raison d'un refus renvoyée au Studio
+- Une écriture refusée renvoie la raison donnée par l'automate (attribut `result` de la demande), comme les lectures de priorités.
+
 ### Règles de supervision : expressions régulières
 - Une règle peut porter `regex: true` : `names` contient alors des expressions régulières, sans tenir compte de la casse ni des accents. Une expression invalide ne correspond à aucun point et est journalisée.
 

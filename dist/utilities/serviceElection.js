@@ -42,6 +42,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.serviceHosting = void 0;
 exports.serviceModeOf = serviceModeOf;
 exports.takeoverDelayOf = takeoverDelayOf;
 exports.portIsListening = portIsListening;
@@ -57,6 +58,8 @@ exports.ensureServiceAvailable = ensureServiceAvailable;
  * et l'un d'eux reprend le service (relève).
  */
 const net = __importStar(require("net"));
+/** cet organ héberge-t-il le service BACnet en ce moment ? (arrêt propre, page de santé) */
+exports.serviceHosting = { here: false };
 /**
  * `LAUNCH_OWN_BACNET_SERVICE` : `false` / `0` / `client` = toujours se connecter à un service existant ;
  * vide, `auto`, `true` ou `1` = mode « auto » (héberger le service si aucun n'écoute).

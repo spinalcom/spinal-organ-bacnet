@@ -43,6 +43,8 @@ import { INDICATOR_KINDS, IndicatorKind, readListenerIndicator } from "../indica
 import { DevicePingMonitor } from "../indicators/DevicePingMonitor";
 import { getEnabledCommunicationControlProfiles } from "../indicators/communicationControlEndpoints";
 
+import { Deadband, readListenerDeadband } from "../utilities/historyDeadband";
+
 export type TimeSeriesSaveMode = boolean | "onChange";
 
 export interface ObjectReadOptions {
@@ -579,6 +581,11 @@ export class SpinalDevice extends EventEmitter {
 	//////////////////////////////////////////////////////////////////////////////
 	////                      PRIVATES                                        ////
 	//////////////////////////////////////////////////////////////////////////////
+
+	/** seuil de variation de l'historique réglé pour cet automate (null : tout changement est enregistré) */
+	public historyDeadband(): Deadband | null {
+		return readListenerDeadband(this._listenerModel);
+	}
 
 	private _getDeviceTimeSeriesMode(): TimeSeriesSaveMode {
 		return normalizeTimeSeriesSaveMode(this._listenerModel?.saveTimeSeries?.get());

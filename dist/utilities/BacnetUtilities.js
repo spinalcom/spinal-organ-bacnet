@@ -69,6 +69,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BacnetUtilities = void 0;
+const pointStatus_1 = require("./pointStatus");
 const priorityArray_1 = require("./priorityArray");
 const bacstack_1 = __importDefault(require("bacstack"));
 const GlobalVariables_1 = require("./GlobalVariables");
@@ -97,6 +98,7 @@ const METHOD_POLICIES = {
     _getChildrenNewValueWithMetrics: { timeoutMs: 2 * 60000, idempotent: true },
     _getPropertyValue: { timeoutMs: 60000, idempotent: true },
     readProperty: { timeoutMs: 60000, idempotent: true },
+    getPointStatus: { timeoutMs: 2 * 60000, idempotent: true },
     getDeviceId: { timeoutMs: 60000, idempotent: true },
     pingDevice: { timeoutMs: 15000, idempotent: true },
     writeProperty: { timeoutMs: 30000, idempotent: false },
@@ -120,6 +122,8 @@ class BacnetUtilitiesClass {
         this._reconnectedListeners = [];
         this._pending = new Map();
         this._connected = false;
+        /** arrêt de l'organ en cours : ne plus se reconnecter (ni reprendre le service) */
+        this._closing = false;
         this._serviceInfo = { protocol: 1, version: "unknown", capabilities: [] };
         this.clientState = {
             consecutiveFailures: 0,
@@ -174,6 +178,13 @@ class BacnetUtilitiesClass {
     get _isProtocol2() {
         return this._serviceInfo.protocol >= 2;
     }
+    /** à l'arrêt de l'organ : la coupure avec le service est voulue */
+    prepareShutdown() {
+        this._closing = true;
+        if (this._reconnectTimer)
+            clearTimeout(this._reconnectTimer);
+        this._reconnectTimer = null;
+    }
     setBeforeReconnect(hook) {
         this._beforeReconnect = hook;
     }
@@ -196,6 +207,8 @@ class BacnetUtilitiesClass {
         });
     }
     _reconnectToServer(port) {
+        if (this._closing)
+            return Promise.resolve();
         if (this._reconnectPromise)
             return this._reconnectPromise;
         const before = this._beforeReconnect ? this._beforeReconnect(this._disconnectedAt || Date.now()) : Promise.resolve();
@@ -384,6 +397,14 @@ class BacnetUtilitiesClass {
     /** ReadProperty brut (bacstack : { values: [{ type, value }] }) */
     readPropertyRaw(address, sadr, objectId, property) {
         return this._sendDataToBacnetServer("readProperty", [address, sadr, objectId, property]);
+    }
+    /** État réel (Status_Flags, Reliability) et libellés des objets ; lecture seule. */
+    getPointStatus(device_1, objects_1) {
+        return __awaiter(this, arguments, void 0, function* (device, objects, texts = false) {
+            if (!this._serviceInfo.capabilities.includes(pointStatus_1.POINT_STATUS_CAPABILITY))
+                throw new Error("service BACnet trop ancien pour lire l'état des points : mettez-le à jour");
+            return this._sendDataToBacnetServer("getPointStatus", [device, objects, { texts }]);
+        });
     }
     sendPilotRequest(request) {
         return this._sendDataToBacnetServer("writeProperty", [request]);

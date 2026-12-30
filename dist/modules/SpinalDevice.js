@@ -87,6 +87,7 @@ const DeviceCommunicationIndicators_1 = require("../indicators/DeviceCommunicati
 const indicatorConfiguration_1 = require("../indicators/indicatorConfiguration");
 const DevicePingMonitor_1 = require("../indicators/DevicePingMonitor");
 const communicationControlEndpoints_1 = require("../indicators/communicationControlEndpoints");
+const historyDeadband_1 = require("../utilities/historyDeadband");
 function normalizeTimeSeriesSaveMode(value) {
     if (typeof value === "boolean")
         return value;
@@ -576,6 +577,10 @@ class SpinalDevice extends events_1.EventEmitter {
     //////////////////////////////////////////////////////////////////////////////
     ////                      PRIVATES                                        ////
     //////////////////////////////////////////////////////////////////////////////
+    /** seuil de variation de l'historique réglé pour cet automate (null : tout changement est enregistré) */
+    historyDeadband() {
+        return (0, historyDeadband_1.readListenerDeadband)(this._listenerModel);
+    }
     _getDeviceTimeSeriesMode() {
         var _a, _b;
         return normalizeTimeSeriesSaveMode((_b = (_a = this._listenerModel) === null || _a === void 0 ? void 0 : _a.saveTimeSeries) === null || _b === void 0 ? void 0 : _b.get());

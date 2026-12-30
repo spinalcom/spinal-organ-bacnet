@@ -79,12 +79,28 @@ const Functions_1 = require("./utilities/Functions");
 const spinal_lib_organ_monitoring_1 = __importDefault(require("spinal-lib-organ-monitoring"));
 const nodePath = __importStar(require("path"));
 const BacnetUtilities_1 = __importDefault(require("./utilities/BacnetUtilities"));
-const spinal_bacnet_service_1 = require("spinal-bacnet-service");
+const bacnetService = __importStar(require("spinal-bacnet-service"));
 const clearOrgan_1 = require("./utilities/clearOrgan");
 const config_1 = require("./config");
 const organRegistration_1 = require("./utilities/organRegistration");
 const serviceElection_1 = require("./utilities/serviceElection");
+const commandLog_1 = require("./modules/commandLog");
+const SpinalPilot_1 = require("./modules/SpinalPilot");
+const shutdown_1 = require("./utilities/shutdown");
+const { launchBacnetService, SERVICE_NAME } = bacnetService;
+/** avant de quitter sur une erreur au démarrage : pm2 relance l'organ, sans boucle serrée */
+const STARTUP_ERROR_EXIT_DELAY_MS = 10000;
 (0, debugLog_1.configureLogging)();
+const shutdown = (0, shutdown_1.createShutdown)({
+    before: [() => BacnetUtilities_1.default.prepareShutdown(), () => SpinalPilot_1.timedReleases.stop(), () => commandLog_1.commandLog.flush()],
+    stopService: (timeoutMs) => __awaiter(void 0, void 0, void 0, function* () {
+        // absent d'une copie plus ancienne du service : il s'arrête alors avec le processus, comme avant
+        const stop = bacnetService.stopBacnetService;
+        return serviceElection_1.serviceHosting.here && typeof stop === "function" ? stop(timeoutMs) : undefined;
+    }),
+});
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
 // const { protocol, host, port, userId, password, path, name } = config.spinalConnector;
 //// Load environment variables for the organ configuration
 const { protocol, host, port, userId, password, path, name } = (_a = (0, config_1.getConfig)()) === null || _a === void 0 ? void 0 : _a.spinalConnector;
@@ -131,12 +147,13 @@ spinalConnectorService
         console.error(`[registration] ${error.message || error}`);
     }
     const bacnetServicePort = ((_b = process.env.BACNET_SERVICE_PORT) === null || _b === void 0 ? void 0 : _b.trim()) || "47810";
-    const serverServiceName = spinal_bacnet_service_1.SERVICE_NAME;
+    const serverServiceName = SERVICE_NAME;
     // mode « auto » (par défaut) : un seul service BACnet par machine, hébergé par le premier organ qui démarre
     if ((0, serviceElection_1.serviceModeOf)(process.env.LAUNCH_OWN_BACNET_SERVICE) === "auto") {
         const servicePort = Number(bacnetServicePort);
-        const launch = (p) => (0, spinal_bacnet_service_1.launchBacnetService)(p, serverServiceName);
+        const launch = (p) => launchBacnetService(p, serverServiceName);
         const role = yield (0, serviceElection_1.ensureServiceAvailable)(servicePort, launch, { log: console.warn });
+        serviceElection_1.serviceHosting.here = role === "hosted";
         console.log(role === "hosted"
             ? `[bacnet service] service BACnet hébergé par cet organ (port ${servicePort}) : les autres organs de la machine s'y connectent`
             : `[bacnet service] connecté au service BACnet déjà présent sur la machine (port ${servicePort})`);
@@ -144,17 +161,28 @@ spinalConnectorService
         const takeoverDelayMs = (0, serviceElection_1.takeoverDelayOf)(process.env.BACNET_SERVICE_TAKEOVER_DELAY_MS);
         BacnetUtilities_1.default.setBeforeReconnect((since) => __awaiter(void 0, void 0, void 0, function* () {
             const newRole = yield (0, serviceElection_1.ensureServiceAvailable)(servicePort, launch, { since, takeoverDelayMs, log: console.warn });
+            serviceElection_1.serviceHosting.here = newRole === "hosted";
             if (newRole === "hosted")
                 console.log(`[bacnet service] relève : service BACnet repris par cet organ (port ${servicePort})`);
         }));
     }
     const clientServiceName = process.env.ORGAN_NAME || `spinal-organ-bacnet_${Date.now()}`;
     yield BacnetUtilities_1.default.initAndConnect(clientServiceName, serverServiceName, Number(bacnetServicePort)); // initialize and connect to the bacnet server
-    yield spinal_lib_organ_monitoring_1.default.init(connect, name, host, protocol, Number(port)); // API health
-    const pm2_instance = yield (0, Functions_1.GetPm2Instance)(name);
-    const pm2_id = pm2_instance ? pm2_instance.pm_id : null;
+    // API health : utile, mais son échec n'empêche pas l'organ de fonctionner
+    try {
+        yield spinal_lib_organ_monitoring_1.default.init(connect, name, host, protocol, Number(port));
+    }
+    catch (error) {
+        console.error(`[startup] suivi de l'état de l'organ indisponible : ${(error === null || error === void 0 ? void 0 : error.message) || error}`);
+    }
+    const pm2_instance = yield (0, Functions_1.GetPm2Instance)(name).catch((error) => {
+        console.error(`[startup] pm2 injoignable, redémarrage depuis le Studio indisponible : ${(error === null || error === void 0 ? void 0 : error.message) || error}`);
+        return undefined;
+    });
+    const pm2_id = pm2_instance === null || pm2_instance === void 0 ? void 0 : pm2_instance.pm_id;
     // if it is running by pm2, bind the restart function to restart the process
-    if (pm2_id) {
+    // (0 est un identifiant valide : celui du premier programme lancé par pm2)
+    if (pm2_id !== undefined && pm2_id !== null) {
         (_c = organModel.restart) === null || _c === void 0 ? void 0 : _c.set(false);
         organModel.restart.bind(() => {
             var _a;
@@ -163,7 +191,9 @@ spinalConnectorService
             (0, Functions_1.restartProcessById)(pm2_id);
         });
     }
+    commandLog_1.commandLog.start(organModel); // avant les commandes : reprend le journal enregistré
     (0, Functions_1.bindAllModels)(organModel);
+    SpinalPilot_1.timedReleases.start(organModel); // commandes temporaires à relâcher, même échues pendant l'arrêt
     UnansweredTargets_1.unansweredWatch.start(organModel); // IP de découverte sans réponse : resondées périodiquement
     // l'ancien assistant HTTP (spinal-bacnet-toolkit) publiait son adresse dans le modèle : on la retire
     if (organModel.bacnetAssistant)
@@ -174,6 +204,8 @@ spinalConnectorService
         console.error(`[startup] ${err.message} Arrêt de l'organ.`);
         process.exit(1);
     }
-    console.error("[catchCallback] Error", err);
+    // avant : l'organ restait en marche sans rien faire ; il s'arrête pour que pm2 le relance
+    console.error(`[startup] erreur au démarrage, arrêt de l'organ dans ${STARTUP_ERROR_EXIT_DELAY_MS / 1000} s`, err);
+    setTimeout(() => process.exit(1), STARTUP_ERROR_EXIT_DELAY_MS);
 });
 //# sourceMappingURL=index.js.map

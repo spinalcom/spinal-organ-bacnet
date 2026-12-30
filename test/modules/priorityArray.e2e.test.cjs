@@ -15,6 +15,8 @@ const BACNET_PORT = 47941;
 const SERVICE = "spinal_bacnet_service_prio_test";
 const AV1 = { type: 2, instance: 1 }; // consigne, repli 21
 const BO1 = { type: 4, instance: 1 }; // commande ventilateur, repli 1
+const AI1 = { type: 0, instance: 1 }; // sonde : ni priorités, ni écriture
+const AI4 = { type: 0, instance: 4 }; // entrée hors service (Out_Of_Service) : valeur modifiable
 let child = null;
 
 function fakePilot(requests) {
@@ -105,4 +107,16 @@ test("priorité 6 (Minimum On/Off) non relâchable", async () => {
 	const { state, result } = await run([release(AV1, 6)]);
 	assert.equal(state, "error");
 	assert.match(result.error, /non relâchable/);
+});
+
+test("objet non commandable : tableau absent, écriture refusée avec sa raison, acceptée si hors service", async () => {
+	const priorities = await run([read(AI1)]);
+	assert.equal(priorities.state, "error");
+	assert.match(priorities.result.error, /Code:32/, "unknown-property");
+	const refused = await run([write(AI1, 25, 8)]);
+	assert.equal(refused.state, "error");
+	assert.match(refused.result.error, /Class:2 - Code:\d+/, "raison de l'automate");
+	assert.equal((await run([write(AI4, 12.5, 8)])).state, "success");
+	const [live] = (await run([{ read: { kind: "presentValue", address: "127.0.0.8", deviceId: 901, objectId: AI4 } }])).result;
+	assert.equal(live.value, 12.5);
 });

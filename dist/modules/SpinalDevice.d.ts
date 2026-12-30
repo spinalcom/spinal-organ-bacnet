@@ -6,6 +6,7 @@ import { IProfileData } from "../utilities/profileManager";
 import { DeviceCommunicationIndicators } from "../indicators/DeviceCommunicationIndicators";
 import type { DeviceCommunicationIndicatorsSnapshot } from "../Interfaces/IDeviceCommunicationIndicators";
 import { IndicatorKind } from "../indicators/indicatorConfiguration";
+import { Deadband } from "../utilities/historyDeadband";
 export type TimeSeriesSaveMode = boolean | "onChange";
 export interface ObjectReadOptions {
     /** lecture d'Object_List élément par élément (relance après échec) */
@@ -99,6 +100,8 @@ export declare class SpinalDevice extends EventEmitter {
     refreshObject(type: string | number, instance: string | number): Promise<any>;
     private _readMonitoredValues;
     shouldSaveTimeSeries(objectId?: IObjectId): TimeSeriesSaveMode;
+    /** seuil de variation de l'historique réglé pour cet automate (null : tout changement est enregistré) */
+    historyDeadband(): Deadband | null;
     private _getDeviceTimeSeriesMode;
     private _getChildrenTimeSeries;
     private _getDeviceInfo;

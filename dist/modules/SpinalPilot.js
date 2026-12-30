@@ -31,18 +31,61 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.spinalPilot = void 0;
+exports.spinalPilot = exports.timedReleases = exports.PILOT_FEATURES = void 0;
 const spinal_connector_service_1 = require("spinal-connector-service");
 const BacnetUtilities_1 = __importDefault(require("../utilities/BacnetUtilities"));
 const SpinalMonitoring_1 = require("./SpinalMonitoring");
 const priorityArray_1 = require("../utilities/priorityArray");
 const commissioningTests_1 = require("../utilities/commissioningTests");
+const pointStatus_1 = require("../utilities/pointStatus");
+const organHealth_1 = require("../utilities/organHealth");
+const serviceElection_1 = require("../utilities/serviceElection");
+const SpinalObjectReader_1 = require("./SpinalObjectReader");
+const commandLog_1 = require("./commandLog");
+const TimedReleases_1 = require("./TimedReleases");
 /** demandes du Studio qui renvoient un résultat (lectures, relâchements, tests de commissioning) */
-const isResultRequest = (r) => (0, priorityArray_1.isPriorityReadRequest)(r) || (0, priorityArray_1.isPriorityReleaseRequest)(r) || (0, commissioningTests_1.isPresentValueReadRequest)(r) || (0, commissioningTests_1.isWriteCheckRequest)(r);
+const isResultRequest = (r) => (0, pointStatus_1.isPointStatusRequest)(r) || (0, organHealth_1.isHealthRequest)(r) || (0, TimedReleases_1.isTimedWriteRequest)(r) || (0, priorityArray_1.isPriorityReadRequest)(r) || (0, priorityArray_1.isPriorityReleaseRequest)(r) || (0, commissioningTests_1.isPresentValueReadRequest)(r) || (0, commissioningTests_1.isWriteCheckRequest)(r);
+/** fonctionnalités annoncées au Studio (attribut bacnetFeatures de l'organ) */
+exports.PILOT_FEATURES = ["pointStatus", "timedWrite", "commandLog", "health"];
+const serviceCanRelease = () => BacnetUtilities_1.default.getServiceInfo().capabilities.includes(priorityArray_1.RELEASE_CAPABILITY);
+/** commandes temporaires : relâchées par l'organ à l'échéance */
+exports.timedReleases = new TimedReleases_1.TimedReleases({
+    readPriorityArray: (address, sadr, objectId) => BacnetUtilities_1.default.readPriorityArray(address, sadr, objectId),
+    write: (request) => BacnetUtilities_1.default.sendPilotRequest(request),
+    canRelease: serviceCanRelease,
+    refresh: (request) => void SpinalMonitoring_1.spinalMonitoring.refreshAfterWrite(request),
+});
+/** exécute une commande et la note au journal, réussie ou non */
+function logged(target, details, action) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const { meta, priority } = details, rest = __rest(details, ["meta", "priority"]);
+        const entry = Object.assign(Object.assign(Object.assign({}, rest), (Number(priority) ? { priority: Number(priority) } : {})), meta);
+        try {
+            const result = yield action();
+            commandLog_1.commandLog.record(target, Object.assign(Object.assign({}, entry), { ok: true }));
+            return result;
+        }
+        catch (error) {
+            commandLog_1.commandLog.record(target, Object.assign(Object.assign({}, entry), { ok: false, error: (error === null || error === void 0 ? void 0 : error.message) || String(error) }));
+            throw error;
+        }
+    });
+}
 /** Une commande part tout de suite : le délai par défaut de SpinalQueue (3 s) sert à regrouper de gros lots. */
 const PILOT_DEBOUNCE_MS = 10;
 /** résultat d'une lecture renvoyé au Studio dans la demande elle-même (attribut « result », JSON) */
@@ -52,15 +95,6 @@ function setPilotResult(pilot, json) {
         model.result.set(json);
     else if (typeof model.add_attr === "function")
         model.add_attr({ result: json });
-}
-function isReadPilot(pilot) {
-    try {
-        const requests = pilot.requests.get();
-        return Array.isArray(requests) && requests.some(isResultRequest);
-    }
-    catch (_a) {
-        return false;
-    }
 }
 class SpinalPilot {
     constructor() {
@@ -130,9 +164,10 @@ class SpinalPilot {
                 }
                 // analyse de commissioning : test d'écriture non intrusif (valeur actuelle réécrite en P16, puis relâchée)
                 if (requests.every(commissioningTests_1.isWriteCheckRequest)) {
-                    const canRelease = BacnetUtilities_1.default.getServiceInfo().capabilities.includes(priorityArray_1.RELEASE_CAPABILITY);
+                    const canRelease = serviceCanRelease();
                     const results = [];
-                    for (const { test } of requests) {
+                    for (const request of requests) {
+                        const { test } = request;
                         const result = yield (0, commissioningTests_1.writeCheck)(test, {
                             canRelease,
                             readPriorityArray: (address, sadr, objectId) => BacnetUtilities_1.default.readPriorityArray(address, sadr, objectId),
@@ -140,7 +175,46 @@ class SpinalPilot {
                         });
                         if (result.status !== "ok")
                             console.log(`[_handlePilot] test d'écriture ${test.address} ${test.objectId.type}:${test.objectId.instance} : ${result.status} — ${result.reason}`);
+                        if (result.status !== "skipped")
+                            commandLog_1.commandLog.record(test, Object.assign(Object.assign({ action: "test", value: result.value, priority: commissioningTests_1.TEST_PRIORITY, ok: result.status === "ok" }, (result.status === "ok" ? {} : { error: result.reason })), (0, commandLog_1.metaOf)(request)));
                         results.push(result);
+                    }
+                    setPilotResult(pilot, JSON.stringify(results));
+                    pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+                    return;
+                }
+                // état réel des points (alarme, défaut, forcé localement, hors service) et libellés : aucune écriture
+                if (requests.every(pointStatus_1.isPointStatusRequest)) {
+                    const results = [];
+                    for (const request of requests)
+                        results.push(yield (0, pointStatus_1.readPointStatus)(request, (device, objects, texts) => BacnetUtilities_1.default.getPointStatus(device, objects, texts)));
+                    setPilotResult(pilot, JSON.stringify(results));
+                    pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+                    return;
+                }
+                // santé de l'organ et du service
+                if (requests.every(organHealth_1.isHealthRequest)) {
+                    const health = yield (0, organHealth_1.collectHealth)({
+                        service: () => BacnetUtilities_1.default.getServiceHealth(),
+                        serviceInfo: () => BacnetUtilities_1.default.getServiceInfo(),
+                        hostsService: () => serviceElection_1.serviceHosting.here,
+                        monitoring: () => SpinalMonitoring_1.spinalMonitoring.stats(),
+                        objectReads: () => SpinalObjectReader_1.objectReadQueue.stats(),
+                        timedReleases: () => exports.timedReleases.list().length,
+                    });
+                    setPilotResult(pilot, JSON.stringify([health]));
+                    pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
+                    return;
+                }
+                // commande temporaire : écrite puis relâchée par l'organ à l'échéance
+                if (requests.every(TimedReleases_1.isTimedWriteRequest)) {
+                    const results = [];
+                    for (const request of requests) {
+                        const { timed } = request;
+                        const meta = (0, commandLog_1.metaOf)(request);
+                        const until = Date.now() + Number(timed.durationS) * 1000;
+                        results.push(yield logged(timed, Object.assign({ action: "timed", value: timed.value, priority: timed.priority, meta }, (Number.isFinite(until) && { until })), () => exports.timedReleases.write(request, meta)));
+                        void SpinalMonitoring_1.spinalMonitoring.refreshAfterWrite(timed);
                     }
                     setPilotResult(pilot, JSON.stringify(results));
                     pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
@@ -157,16 +231,20 @@ class SpinalPilot {
                 }
                 // relâchement d'une priorité : NULL écrit à cette priorité, puis tableau relu pour le Studio
                 if (requests.every(priorityArray_1.isPriorityReleaseRequest)) {
-                    if (!BacnetUtilities_1.default.getServiceInfo().capabilities.includes(priorityArray_1.RELEASE_CAPABILITY)) {
+                    if (!serviceCanRelease()) {
                         throw new Error("service BACnet trop ancien pour relâcher une priorité : mettez-le à jour");
                     }
                     const results = [];
-                    for (const { release } of requests) {
+                    for (const request of requests) {
+                        const { release } = request;
                         const priority = Number(release.priority);
                         if (!(0, priorityArray_1.isReleasablePriority)(priority))
                             throw new Error(`priorité ${release.priority} non relâchable`);
                         const write = { address: release.address, SADR: release.SADR, deviceId: release.deviceId, objectId: release.objectId, priority, value: 0, release: true };
-                        yield BacnetUtilities_1.default.sendPilotRequest(write);
+                        yield exports.timedReleases.lock.run((0, TimedReleases_1.targetKey)(write), () => logged(write, { action: "release", priority, meta: (0, commandLog_1.metaOf)(request) }, () => __awaiter(this, void 0, void 0, function* () {
+                            yield BacnetUtilities_1.default.sendPilotRequest(write);
+                            exports.timedReleases.cancel(write);
+                        })));
                         results.push(yield BacnetUtilities_1.default.readPriorityArray(release.address, release.SADR, release.objectId));
                         void SpinalMonitoring_1.spinalMonitoring.refreshAfterWrite(write);
                     }
@@ -177,7 +255,12 @@ class SpinalPilot {
                 if (requests.some(isResultRequest))
                     throw new Error("Pilot request mixes reads, releases, tests and writes");
                 for (const request of requests) {
-                    yield BacnetUtilities_1.default.sendPilotRequest(request);
+                    const _a = request, { meta } = _a, write = __rest(_a, ["meta"]);
+                    const released = write.release === true || write.value === null;
+                    yield exports.timedReleases.lock.run((0, TimedReleases_1.targetKey)(write), () => logged(write, Object.assign(Object.assign({ action: released ? "release" : "write" }, (released ? {} : { value: write.value })), { priority: write.priority, meta: (0, commandLog_1.metaOf)(request) }), () => __awaiter(this, void 0, void 0, function* () {
+                        yield BacnetUtilities_1.default.sendPilotRequest(write);
+                        exports.timedReleases.cancel(write);
+                    })));
                 }
                 console.log("[_handlePilot] pilot success");
                 pilot.changeState(spinal_connector_service_1.PILOT_STATES.success);
@@ -187,8 +270,8 @@ class SpinalPilot {
             }
             catch (error) {
                 console.error(`[_handlePilot] pilot failed due to: "${error.message}"`);
-                if (isReadPilot(pilot))
-                    setPilotResult(pilot, JSON.stringify({ error: String((error === null || error === void 0 ? void 0 : error.message) || error) }));
+                // raison du refus rendue au Studio, pour une écriture aussi (objet en lecture seule, automate injoignable…)
+                setPilotResult(pilot, JSON.stringify({ error: String((error === null || error === void 0 ? void 0 : error.message) || error) }));
                 pilot.changeState(spinal_connector_service_1.PILOT_STATES.error);
             }
             finally {

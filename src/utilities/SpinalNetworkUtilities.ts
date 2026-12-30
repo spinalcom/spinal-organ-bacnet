@@ -29,6 +29,7 @@ import { serviceDocumentation } from "spinal-env-viewer-plugin-documentation-ser
 import { SpinalAttribute } from "spinal-models-documentation";
 import { SpinalDevice } from "../modules/SpinalDevice";
 import type { TimeSeriesSaveMode } from "../modules/SpinalDevice";
+import { Deadband, isAnalogType, shouldSaveChange } from "./historyDeadband";
 import { IDataDiscover } from "../Interfaces/IDataDiscover";
 import { IDataBacnetValue } from "../Interfaces/IDataBacnetValue";
 import { ObjectTypes } from "./GlobalVariables";
@@ -279,6 +280,7 @@ class SpinalNetworkUtilitiesClass {
 		}
 
 		const updates: { endpointNode: SpinalNode<any>; currentValue: any; promise: Promise<boolean> }[] = [];
+		const deadband = spinalDevice.historyDeadband();
 
 		for (const child of children) {
 			const endpointKey = `${child.type}_${child.id}`;
@@ -289,7 +291,7 @@ class SpinalNetworkUtilitiesClass {
 				updates.push({
 					endpointNode,
 					currentValue: child.currentValue,
-					promise: this._updateEndpointNodeValue(endpointNode, child.currentValue, saveTimeSeries),
+					promise: this._updateEndpointNodeValue(endpointNode, child.currentValue, saveTimeSeries, false, isAnalogType(child.type) ? deadband : null),
 				});
 			} else {
 				console.error(`[updateEndpointInGraph] [${spinalDevice.Name}] - Failed to create missing endpoint ${child.id} of type ${child.type}`);
@@ -315,7 +317,7 @@ class SpinalNetworkUtilitiesClass {
 		});
 	}
 
-	private async _updateEndpointNodeValue(endpointNode: SpinalNode, newValue: any, saveTimeSeries: TimeSeriesSaveMode = false, itsBitStringChild = false): Promise<boolean> {
+	private async _updateEndpointNodeValue(endpointNode: SpinalNode, newValue: any, saveTimeSeries: TimeSeriesSaveMode = false, itsBitStringChild = false, deadband: Deadband | null = null): Promise<boolean> {
 		const element = await endpointNode.getElement(true);
 		if (!element) {
 			console.error(`[updateEndpointNodeValue] - Failed to get element for endpoint node: ${endpointNode.getName().get()}`);
@@ -323,7 +325,7 @@ class SpinalNetworkUtilitiesClass {
 		}
 
 		const previousValue = element.currentValue?.get();
-		const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && previousValue != newValue);
+		const shouldSaveTimeSeries = saveTimeSeries === true || (saveTimeSeries === "onChange" && shouldSaveChange(endpointNode, previousValue, newValue, deadband));
 
 		if (element.currentValue) element.currentValue.set(newValue);
 		if (endpointNode.info.currentValue) endpointNode.info.currentValue.set(newValue);

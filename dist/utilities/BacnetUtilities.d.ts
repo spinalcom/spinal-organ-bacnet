@@ -1,3 +1,4 @@
+import { PointStatus } from "./pointStatus";
 import { PriorityArrayResult } from "./priorityArray";
 import bacnet from "bacstack";
 import { IDevice, IObjectId } from "../Interfaces";
@@ -56,6 +57,8 @@ declare class BacnetUtilitiesClass {
     private _reconnectedListeners;
     private readonly _pending;
     private _connected;
+    /** arrêt de l'organ en cours : ne plus se reconnecter (ni reprendre le service) */
+    private _closing;
     private _serviceInfo;
     private constructor();
     /** Protocole et version du service BACnet connecté (connu après la poignée de main). */
@@ -71,6 +74,8 @@ declare class BacnetUtilitiesClass {
      */
     private _handshake;
     private get _isProtocol2();
+    /** à l'arrêt de l'organ : la coupure avec le service est voulue */
+    prepareShutdown(): void;
     setBeforeReconnect(hook: ((disconnectedAt: number) => Promise<void>) | null): void;
     /** après chaque reconnexion au service (qui a pu redémarrer, ou changer d'organ hôte) */
     onReconnected(listener: () => void): void;
@@ -105,6 +110,11 @@ declare class BacnetUtilitiesClass {
     readPriorityArray(address: string, sadr: BacnetSadr, objectId: IObjectId): Promise<PriorityArrayResult>;
     /** ReadProperty brut (bacstack : { values: [{ type, value }] }) */
     readPropertyRaw(address: string, sadr: BacnetSadr, objectId: IObjectId, property: number): Promise<any>;
+    /** État réel (Status_Flags, Reliability) et libellés des objets ; lecture seule. */
+    getPointStatus(device: IDevice, objects: {
+        type: number;
+        instance: number;
+    }[], texts?: boolean): Promise<PointStatus[]>;
     sendPilotRequest(request: any): Promise<any>;
     _getObjValue(value: any): boolean | string | number;
     _getPropertyNameByCode(type: number): string | undefined;

@@ -175,6 +175,10 @@ class SpinalMonitoring {
             }
         });
     }
+    /** nombre d'automates supervisés et d'intervalles de lecture (santé de l'organ) */
+    stats() {
+        return { devices: Object.values(this.devices).filter(Boolean).length, intervals: this.intervalTimesMap.size };
+    }
     /** points du profil : tous, ceux en COV et les intervalles de lecture périodique */
     _splitProfileData(intervals) {
         var _a, _b;

@@ -13,6 +13,7 @@ exports.COMMISSIONING_FEATURES = exports.TEST_PRIORITY = exports.PROP_PRESENT_VA
 exports.isPresentValueReadRequest = isPresentValueReadRequest;
 exports.isWriteCheckRequest = isWriteCheckRequest;
 exports.readPresentValues = readPresentValues;
+exports.sameValue = sameValue;
 exports.effectiveValue = effectiveValue;
 exports.writeCheck = writeCheck;
 exports.PROP_PRESENT_VALUE = 85;

@@ -31,7 +31,7 @@ import { STATES } from "spinal-connector-service";
 import { SpinalNetworkUtilities } from "./SpinalNetworkUtilities";
 import { spinalDiscover } from "../modules/SpinalDiscover";
 import { spinalMonitoring } from "../modules/SpinalMonitoring";
-import { spinalPilot } from "../modules/SpinalPilot";
+import { spinalPilot, PILOT_FEATURES } from "../modules/SpinalPilot";
 
 import pm2 from "pm2";
 
@@ -54,7 +54,7 @@ export function bindAllModels(organModel: SpinalOrganConfigModel) {
 	bindAllBacnetValues(organModel);
 
 	// annonce à l'assistant du Studio : lecture en lot (parallèle, modes, battement de cœur) disponible
-	publishOrganFeatures(organModel, [...OBJECT_READ_FEATURES, ...COMMISSIONING_FEATURES]);
+	publishOrganFeatures(organModel, [...OBJECT_READ_FEATURES, ...COMMISSIONING_FEATURES, ...PILOT_FEATURES, "historyDeadband"]);
 }
 
 export function publishOrganFeatures(organModel: SpinalOrganConfigModel, features: string[]) {

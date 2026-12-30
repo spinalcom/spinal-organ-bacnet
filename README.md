@@ -116,6 +116,17 @@ subscriptions: an organ that unsubscribes or disconnects does not stop the notif
 (`BACNET_SERVICE_MAX_CONCURRENT`, …) apply to all organs together. The service logs an `[ATTENTION]` message when
 another program also opens its BACnet port.
 
+## Operation
+
+-   **Shutdown**: on `SIGINT` / `SIGTERM` (PM2, Ctrl+C) the organ cancels its COV subscriptions, then stops. A startup
+    error ends the process after 10 s so that PM2 restarts it.
+-   **Command log**: the last 300 commands are kept in the organ model (`commandLog`). The user name is declared by the
+    Studio; it is an operating trace, not proof of identity.
+-   **Temporary commands**: the organ releases the priority when the delay expires (`timedReleases`, resumed after a
+    restart), only if the priority still holds the written value.
+-   **History deadband**: `historyDeadband` on a device listener (`"0.5"` or `"2%"`), "on change" history, analog values.
+-   **Health**: read on demand from the Organ tab of the Studio assistant.
+
 ## Main structure
 
 -   [src/index.ts](src/index.ts): entry point, Hub connection, service initialization

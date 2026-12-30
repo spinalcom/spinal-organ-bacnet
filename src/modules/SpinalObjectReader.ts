@@ -45,6 +45,8 @@ import { BacnetUtilities } from "../utilities/BacnetUtilities";
 import { SpinalDevice, reportValueModelProgress, setModelAttr } from "./SpinalDevice";
 import { autoProfileEnabled, getProfileContext, linkProfileToDevice, syncDeviceProfile } from "./SpinalAutoProfile";
 import { loadPtrValue } from "../utilities/Functions";
+import { SpinalNetworkUtilities } from "../utilities/SpinalNetworkUtilities";
+import { POINT_STATUS_CAPABILITY, saveStateLabels } from "../utilities/pointStatus";
 
 export type ObjectReadMode = "force" | "missing" | "changed";
 export type ObjectReadOutcome = "success" | "skipped" | "failed";
@@ -240,6 +242,17 @@ export async function updateAutoProfile(job: ObjectReadJob): Promise<void> {
 	}
 }
 
+/** Libellés des états (Marche / Arrêt, Auto / Manuel…) lus après les objets. Ne fait jamais échouer la lecture. */
+export async function updateStateLabels({ device, node }: ObjectReadJob): Promise<void> {
+	if (!BacnetUtilities.getServiceInfo().capabilities.includes(POINT_STATUS_CAPABILITY)) return;
+	try {
+		const endpoints = await SpinalNetworkUtilities._getAllEndpointsInGraph(node);
+		await saveStateLabels(device, endpoints, (d, objects, texts) => BacnetUtilities.getPointStatus(d, objects, texts), setModelAttr);
+	} catch (error) {
+		console.error(`[state labels] [${device?.name}] libellés non lus : ${(error as Error)?.message || error}`);
+	}
+}
+
 async function skip(job: ObjectReadJob, reason: "hasPoints" | "unchanged" | "noRevision"): Promise<ObjectReadOutcome> {
 	const { model } = job;
 	await updateAutoProfile(job); // automate déjà lu mais peut-être encore sans profil
@@ -273,7 +286,10 @@ export async function processObjectReadJob(job: ObjectReadJob, { retry, final }:
 		useFragment: retry,
 		timeoutMs: retry ? RETRY_TIMEOUT_MS : undefined,
 		markErrorOnFailure: final,
-		beforeSuccess: () => updateAutoProfile(job),
+		beforeSuccess: async () => {
+			await updateStateLabels(job);
+			await updateAutoProfile(job);
+		},
 	});
 	if (!ok) return "failed";
 

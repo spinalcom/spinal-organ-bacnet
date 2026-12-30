@@ -45,6 +45,7 @@ export interface WriteCheckResult {
     released?: boolean;
     ms?: number;
 }
+export declare function sameValue(a: PriorityValue, b: PriorityValue): boolean;
 /** valeur appliquée par l'objet : priorité active, sinon valeur de repli */
 export declare function effectiveValue(array: PriorityArrayResult): PriorityValue;
 export declare function writeCheck(test: IWriteCheckRequest["test"], deps: {

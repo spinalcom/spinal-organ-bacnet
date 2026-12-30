@@ -1,0 +1,27 @@
+# Compilation et tests de l'organ, à chaque push et pull request (automates simulés, ni Hub ni réseau BACnet requis).
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # dépendances Spinal (spinalDependencies) : installées depuis GitHub, comme dans docker/Dockerfile
+      - run: npm install -g https://github.com/spinalcom/spinalcom-utils.git
+      - run: spinalcom-utils i
+      - run: npm test

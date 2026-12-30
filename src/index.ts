@@ -34,14 +34,32 @@ import { GetPm2Instance, bindAllModels, restartProcessById } from "./utilities/F
 import ConfigFile from "spinal-lib-organ-monitoring";
 import * as nodePath from "path";
 import BacnetUtilities from "./utilities/BacnetUtilities";
-import { launchBacnetService, SERVICE_NAME } from "spinal-bacnet-service";
+import * as bacnetService from "spinal-bacnet-service";
 import { clearOrgan } from "./utilities/clearOrgan";
 
 import { getConfig } from "./config";
 import { DigitalTwinNotFoundError, loadDigitalTwin, registerOrganInNetworkContext, registrationSettings } from "./utilities/organRegistration";
-import { ensureServiceAvailable, serviceModeOf, takeoverDelayOf } from "./utilities/serviceElection";
+import { ensureServiceAvailable, serviceHosting, serviceModeOf, takeoverDelayOf } from "./utilities/serviceElection";
+import { commandLog } from "./modules/commandLog";
+import { timedReleases } from "./modules/SpinalPilot";
+import { createShutdown } from "./utilities/shutdown";
+
+const { launchBacnetService, SERVICE_NAME } = bacnetService;
+/** avant de quitter sur une erreur au démarrage : pm2 relance l'organ, sans boucle serrée */
+const STARTUP_ERROR_EXIT_DELAY_MS = 10_000;
 
 configureLogging();
+
+const shutdown = createShutdown({
+	before: [() => BacnetUtilities.prepareShutdown(), () => timedReleases.stop(), () => commandLog.flush()],
+	stopService: async (timeoutMs) => {
+		// absent d'une copie plus ancienne du service : il s'arrête alors avec le processus, comme avant
+		const stop = (bacnetService as any).stopBacnetService;
+		return serviceHosting.here && typeof stop === "function" ? stop(timeoutMs) : undefined;
+	},
+});
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 // const { protocol, host, port, userId, password, path, name } = config.spinalConnector;
 
@@ -104,6 +122,7 @@ spinalConnectorService
 			const servicePort = Number(bacnetServicePort);
 			const launch = (p: number) => launchBacnetService(p, serverServiceName);
 			const role = await ensureServiceAvailable(servicePort, launch, { log: console.warn });
+			serviceHosting.here = role === "hosted";
 			console.log(
 				role === "hosted"
 					? `[bacnet service] service BACnet hébergé par cet organ (port ${servicePort}) : les autres organs de la machine s'y connectent`
@@ -113,19 +132,29 @@ spinalConnectorService
 			const takeoverDelayMs = takeoverDelayOf(process.env.BACNET_SERVICE_TAKEOVER_DELAY_MS);
 			BacnetUtilities.setBeforeReconnect(async (since) => {
 				const newRole = await ensureServiceAvailable(servicePort, launch, { since, takeoverDelayMs, log: console.warn });
+				serviceHosting.here = newRole === "hosted";
 				if (newRole === "hosted") console.log(`[bacnet service] relève : service BACnet repris par cet organ (port ${servicePort})`);
 			});
 		}
 
 		const clientServiceName = process.env.ORGAN_NAME || `spinal-organ-bacnet_${Date.now()}`;
 		await BacnetUtilities.initAndConnect(clientServiceName, serverServiceName, Number(bacnetServicePort)); // initialize and connect to the bacnet server
-		await ConfigFile.init(connect, name, host, protocol, Number(port)); // API health
+		// API health : utile, mais son échec n'empêche pas l'organ de fonctionner
+		try {
+			await ConfigFile.init(connect, name, host, protocol, Number(port));
+		} catch (error) {
+			console.error(`[startup] suivi de l'état de l'organ indisponible : ${error?.message || error}`);
+		}
 
-		const pm2_instance = await GetPm2Instance(name);
-		const pm2_id = pm2_instance ? (pm2_instance as any).pm_id : null;
+		const pm2_instance = await GetPm2Instance(name).catch((error) => {
+			console.error(`[startup] pm2 injoignable, redémarrage depuis le Studio indisponible : ${error?.message || error}`);
+			return undefined;
+		});
+		const pm2_id = (pm2_instance as any)?.pm_id;
 
 		// if it is running by pm2, bind the restart function to restart the process
-		if (pm2_id) {
+		// (0 est un identifiant valide : celui du premier programme lancé par pm2)
+		if (pm2_id !== undefined && pm2_id !== null) {
 			organModel.restart?.set(false);
 
 			organModel.restart.bind(() => {
@@ -134,7 +163,9 @@ spinalConnectorService
 			});
 		}
 
+		commandLog.start(organModel); // avant les commandes : reprend le journal enregistré
 		bindAllModels(organModel as SpinalOrganConfigModel);
+		timedReleases.start(organModel); // commandes temporaires à relâcher, même échues pendant l'arrêt
 		unansweredWatch.start(organModel); // IP de découverte sans réponse : resondées périodiquement
 
 		// l'ancien assistant HTTP (spinal-bacnet-toolkit) publiait son adresse dans le modèle : on la retire
@@ -145,5 +176,7 @@ spinalConnectorService
 			console.error(`[startup] ${err.message} Arrêt de l'organ.`);
 			process.exit(1);
 		}
-		console.error("[catchCallback] Error", err);
+		// avant : l'organ restait en marche sans rien faire ; il s'arrête pour que pm2 le relance
+		console.error(`[startup] erreur au démarrage, arrêt de l'organ dans ${STARTUP_ERROR_EXIT_DELAY_MS / 1000} s`, err);
+		setTimeout(() => process.exit(1), STARTUP_ERROR_EXIT_DELAY_MS);
 	});

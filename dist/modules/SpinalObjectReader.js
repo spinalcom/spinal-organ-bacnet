@@ -38,6 +38,7 @@ exports.readModeOf = readModeOf;
 exports.deviceHasEndpoints = deviceHasEndpoints;
 exports.readDatabaseRevision = readDatabaseRevision;
 exports.updateAutoProfile = updateAutoProfile;
+exports.updateStateLabels = updateStateLabels;
 exports.processObjectReadJob = processObjectReadJob;
 const spinal_model_bacnet_1 = require("spinal-model-bacnet");
 const spinal_model_bmsnetwork_1 = require("spinal-model-bmsnetwork");
@@ -45,6 +46,8 @@ const BacnetUtilities_1 = require("../utilities/BacnetUtilities");
 const SpinalDevice_1 = require("./SpinalDevice");
 const SpinalAutoProfile_1 = require("./SpinalAutoProfile");
 const Functions_1 = require("../utilities/Functions");
+const SpinalNetworkUtilities_1 = require("../utilities/SpinalNetworkUtilities");
+const pointStatus_1 = require("../utilities/pointStatus");
 const DATABASE_REVISION = 155;
 const DEVICE_OBJECT_TYPE = 8;
 const RETRY_TIMEOUT_MS = 30 * 60 * 1000;
@@ -222,6 +225,20 @@ function updateAutoProfile(job) {
         }
     });
 }
+/** Libellés des états (Marche / Arrêt, Auto / Manuel…) lus après les objets. Ne fait jamais échouer la lecture. */
+function updateStateLabels(_a) {
+    return __awaiter(this, arguments, void 0, function* ({ device, node }) {
+        if (!BacnetUtilities_1.BacnetUtilities.getServiceInfo().capabilities.includes(pointStatus_1.POINT_STATUS_CAPABILITY))
+            return;
+        try {
+            const endpoints = yield SpinalNetworkUtilities_1.SpinalNetworkUtilities._getAllEndpointsInGraph(node);
+            yield (0, pointStatus_1.saveStateLabels)(device, endpoints, (d, objects, texts) => BacnetUtilities_1.BacnetUtilities.getPointStatus(d, objects, texts), SpinalDevice_1.setModelAttr);
+        }
+        catch (error) {
+            console.error(`[state labels] [${device === null || device === void 0 ? void 0 : device.name}] libellés non lus : ${(error === null || error === void 0 ? void 0 : error.message) || error}`);
+        }
+    });
+}
 function skip(job, reason) {
     return __awaiter(this, void 0, void 0, function* () {
         const { model } = job;
@@ -257,7 +274,10 @@ function processObjectReadJob(job_1, _a) {
             useFragment: retry,
             timeoutMs: retry ? RETRY_TIMEOUT_MS : undefined,
             markErrorOnFailure: final,
-            beforeSuccess: () => updateAutoProfile(job),
+            beforeSuccess: () => __awaiter(this, void 0, void 0, function* () {
+                yield updateStateLabels(job);
+                yield updateAutoProfile(job);
+            }),
         });
         if (!ok)
             return "failed";
